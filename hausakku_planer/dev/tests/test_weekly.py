@@ -45,3 +45,21 @@ class PhoneTextTests(unittest.TestCase):
         self.assertIn('Woche +1,60 €, gesamt +0,00 €',text);self.assertIn('Netzladen 12,9 kWh zu Ø 33,8 ct',text)
         self.assertIn('ohne Wetter 4,7 ct, mit Wetter 3,1 ct',text);self.assertLessEqual(len(lines),7)
         self.assertNotIn('Netzladen',weekly_report.phone_text({**r,'grid_charged_ac_kwh':0.},(start,start+timedelta(days=7))))
+
+
+class FillGapTests(unittest.TestCase):
+    def test_short_gap_is_spread_from_catch_up_hour(self):
+        h=[{'start':i,'grid':.2,'pv':0.} for i in range(20)]
+        for i in range(5,14):h[i]['grid']=None
+        h[14]['grid']=2.0
+        filled=weekly_report.fill_gaps(h)
+        self.assertEqual(filled,{'grid':9})
+        self.assertAlmostEqual(sum(r['grid'] for r in h[5:15]),2.0)
+        self.assertAlmostEqual(h[7]['grid'],.2)
+    def test_long_gap_start_gap_and_end_gap_stay_open(self):
+        h=[{'start':i,'grid':.2} for i in range(40)]
+        for i in range(0,2):h[i]['grid']=None           # at the start: nothing known before
+        for i in range(10,24):h[i]['grid']=None          # 14 h: too long
+        h[38]['grid']=None;h[39]['grid']=None            # at the end: no catch-up yet
+        self.assertEqual(weekly_report.fill_gaps(h),{})
+        self.assertIsNone(h[12]['grid']);self.assertIsNone(h[39]['grid'])

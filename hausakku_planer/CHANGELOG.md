@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.2
+- **Wochenbilanz übersteht kurze Zählerausfälle.** Fällt ein Zähler bis zu 12 Stunden aus (z. B. der Tibber Pulse nachts), bucht Home Assistant die verpasste Energie in die erste Stunde danach. Die Wochenbilanz verteilt diese Stunde jetzt gleichmäßig auf die Lücke, die Summe bleibt exakt, und vermerkt das im Bericht. Vorher brach sie ab. Längere Lücken und Lücken am Ende der Woche bleiben offen.
+
 ## 0.15.1
 - **Hinweise aufs Handy.** In den Einstellungen unter „Veröffentlichen“ lässt sich ein Handy mit der Home-Assistant-App wählen. Es bekommt dieselben Probleme wie die Benachrichtigung in Home Assistant (und eine Meldung, wenn alles wieder läuft) sowie montags nach der Wochenbilanz eine Kurzfassung: Ersparnis-Zähler, Wochenrechnung, Netzladen, Verbrauch, Fehler der Preisschätzung. Das Add-on darf nur diesen einen Dienst und nur mit Titel und Text aufrufen. Ein fehlgeschlagener Versand stört den Planer nicht.
 - **Behoben:** Das Feld „Abschlag auf geschätzte Preise“ teilte sich die Kennung mit „Maximale WR-Leistung“. Beim Speichern der Einstellungen landete deshalb die WR-Leistung als Abschlag (2 kW wurden zu 2 %). Bitte die Einstellungen einmal prüfen und speichern.

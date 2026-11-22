@@ -73,6 +73,29 @@ async def fetch(start,end):
 
 MIN_HOURS=24
 
+MAX_FILL_HOURS=12
+METER_NAMES={'grid':'Netzbezug','export':'Einspeisung','pv':'PV','wr':'Wechselrichter','charger':'Netzladegerät','ev':'Fahrzeug'}
+
+def fill_gaps(hours,max_gap=MAX_FILL_HOURS):
+    """Short outages of a cumulative meter: Home Assistant books the missed energy into the first hour
+    after the gap. Spread that hour evenly over the gap and itself, so the total stays exact.
+    Longer gaps and gaps at the end stay open. Returns {meter: filled hours}."""
+    filled={}
+    keys=sorted({k for h in hours for k in h if k!='start'})
+    for key in keys:
+        i=0
+        while i<len(hours):
+            if hours[i].get(key) is not None:i+=1;continue
+            j=i
+            while j<len(hours) and hours[j].get(key) is None:j+=1
+            gap=j-i
+            if j<len(hours) and gap<=max_gap and i>0:
+                share=hours[j][key]/(gap+1)
+                for k in range(i,j+1):hours[k][key]=share
+                filled[key]=filled.get(key,0)+gap
+            i=j+1
+    return filled
+
 class WeeklyError(ValueError):
     """A reason the balance cannot be made; the text holds only counts, so it is safe to report."""
 
@@ -107,6 +130,9 @@ def facts(result,week,devices,calibration,audit,counter=None,price_forecast=None
            f"Akku Wochenende: tatsächlich {r['end_kwh']:.1f} kWh, ohne Steuerung wären es {r['counterfactual_end_kwh']:.1f} kWh gewesen (Differenz {r['inventory_difference_kwh']:+.1f} kWh, vorsichtig bewertet {f(r['inventory_value_eur'])}).",
            f"Ersparnis inkl. Akkustand: {f(r['saving_incl_inventory_eur'])}.",
            f"Hausverbrauch {r['house_load_kwh']:.1f} kWh, PV {r['pv_kwh']:.1f} kWh."]
+    if r.get('filled_hours'):
+        lines.append('Zählerlücken aufgefüllt (nachgeholter Zählerstand gleichmäßig auf die Lücke verteilt, Summe exakt): '
+                     +', '.join(f"{METER_NAMES.get(k,k)} {n} h" for k,n in sorted(r['filled_hours'].items()))+'.')
     if r['grid_charged_ac_kwh']>0.05:
         lines.append(f"Netzladen: {r['grid_charged_ac_kwh']:.1f} kWh zu Ø {r['mean_charge_price_eur_kwh']*100:.1f} ct.")
     if r['battery_served_ac_kwh']>0.05:
@@ -177,6 +203,7 @@ async def run(args):
         row={'start':t,'ev':ev.get(t) if EVS else 0.}
         for key,entity in ENERGY.items():row[key]=data.get(entity,{}).get(t)
         hours.append(row);t+=3600
+    filled=fill_gaps(hours)
     try:hours,start=trailing_complete(hours,prices,start)
     except WeeklyError as exc:
         span=(datetime.fromtimestamp(min(prices),TZ).strftime('%d.%m. %H:%M')+' bis '+datetime.fromtimestamp(max(prices),TZ).strftime('%d.%m. %H:%M')) if prices else 'keine'
@@ -194,7 +221,7 @@ async def run(args):
                   pv_coupling='dc',max_charge_kw=config['max_charge_kw'],max_discharge_kw=config['max_discharge_kw'],
                   discharge_efficiency=discharge,charge_efficiency=charge,grid_charge_limit_kwh=capacity*config['grid_charge_max_soc_fraction'])
     result=savings.balance(hours,prices,start_kwh,min(capacity,end_kwh),params,tail_end_value({**config,'discharge_efficiency':discharge}) or .1735*discharge)
-    result.update(period_start=start.isoformat(),period_end=end.isoformat(),created_at=datetime.now(TZ).isoformat())
+    result.update(period_start=start.isoformat(),period_end=end.isoformat(),created_at=datetime.now(TZ).isoformat(),filled_hours=filled)
     weekly=BASE/'state/weekly';weekly.mkdir(parents=True,exist_ok=True)
     (weekly/f"{start.date().isoformat()}.json").write_text(json.dumps(result,indent=2))
     try:counter=json.loads((BASE/'state/shadow.json').read_text()).get('summary')
