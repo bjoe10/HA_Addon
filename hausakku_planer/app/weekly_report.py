@@ -121,7 +121,7 @@ def battery_at(battery,stamp):
     return float(candidates[0]) if candidates else None
 
 
-def facts(result,week,devices,calibration,audit,counter=None,price_forecast=None):
+def facts(result,week,devices,calibration,audit,counter=None,price_forecast=None,spread=None):
     r=result;f=lambda x:f"{x:+.2f} €"
     lines=['=== WOCHENFAKTEN HAUSAKKU (gemessen und nachgerechnet, nicht ändern) ===',
            f"Zeitraum: {WEEKDAYS[week[0].weekday()]} {week[0].strftime('%d.%m.')} bis {WEEKDAYS[(week[1]-timedelta(days=1)).weekday()]} {(week[1]-timedelta(days=1)).strftime('%d.%m.%Y')}; {r['hours']} vollständige Stunden"+(f", {r['skipped_hours']} Stunden ohne vollständige Daten ausgelassen" if r['skipped_hours'] else '')+'.',
@@ -158,6 +158,7 @@ def facts(result,week,devices,calibration,audit,counter=None,price_forecast=None
     if price_forecast:
         lines.append(f"Preisprognose Folgetage ({price_forecast['count']} geschätzte Tage, Fehler im Tagesmittel): ohne Wetter {price_forecast['plain']*100:.1f} ct, "
                      f"mit Wind/Sonne {price_forecast['weather']*100:.1f} ct.")
+    if spread:lines.append('Unsicherheit der Windprognose als Maß für den Abschlag: '+spread_text(spread)+'.')
     if not calibration.get('valid'):lines.append('Hinweis: Preise teilweise nur aus dem Tibber-Archiv, Börsen-Rekonstruktion nicht verfügbar.')
     lines.append('Methode: gleiche gemessene Last, PV und Preise für beide Seiten; Stundenwerte; im Akku-voll-Fall abgeregelte PV fehlt in der Messung (begünstigt leicht die Rechnung ohne Steuerung).')
     return '\n'.join(lines)
@@ -167,7 +168,17 @@ def euro(x):
     return f"{x:+.2f} €".replace('.',',')
 
 
-def phone_text(result,week,counter=None,price_forecast=None):
+def spread_text(s):
+    """One line on the ensemble spread verdict (price_weather.evaluate_spread)."""
+    if s.get('active'):
+        return (f"aktiv – unsichere Tage lagen {s['ratio']:.1f}× so weit daneben wie sichere "
+                f"(Rangkorrelation {s['rank_corr']:.2f}, {s['pairs']} Vergleiche); der Abschlag folgt jetzt der Unsicherheit")
+    if 'rank_corr' in s:
+        return f"geprüft, nicht genutzt – kein ausreichender Zusammenhang (Rangkorrelation {s['rank_corr']:.2f}, Verhältnis {s['ratio']:.1f}, {s['pairs']} Vergleiche)"
+    return s.get('reason','in Beobachtung')
+
+
+def phone_text(result,week,counter=None,price_forecast=None,spread=None):
     """A few lines for the phone. Same numbers as the fact block, nothing new."""
     r=result;last=week[1]-timedelta(days=1)
     lines=[f"{week[0].strftime('%d.%m.')}–{last.strftime('%d.%m.')}"]
@@ -182,6 +193,7 @@ def phone_text(result,week,counter=None,price_forecast=None):
     lines.append(f"Verbrauch {r['house_load_kwh']:.1f} kWh · PV {r['pv_kwh']:.1f} kWh".replace('.',','))
     if price_forecast:
         lines.append(f"Preisschätzung daneben: ohne Wetter {price_forecast['plain']*100:.1f} ct, mit Wetter {price_forecast['weather']*100:.1f} ct".replace('.',','))
+    if spread and ('rank_corr' in spread):lines.append('Wetter-Unsicherheit: '+('genutzt' if spread.get('active') else 'geprüft, bringt nichts'))
     return '\n'.join(lines)
 
 
@@ -228,8 +240,10 @@ async def run(args):
     except (OSError,ValueError):counter=None
     audit=audit_summary(BASE/'state/forecast_audit.sqlite') if (BASE/'state/forecast_audit.sqlite').exists() else None
     forecast=price_forecast_errors(prices,start,end)
-    (weekly/'phone.txt').write_text(phone_text(result,(start,end),counter,forecast))
-    print(facts(result,(start,end),devices,calibration,audit,counter,forecast))
+    try:spread=json.loads((BASE/'state/training/price_weather.json').read_text()).get('spread_eval')
+    except (OSError,ValueError):spread=None
+    (weekly/'phone.txt').write_text(phone_text(result,(start,end),counter,forecast,spread))
+    print(facts(result,(start,end),devices,calibration,audit,counter,forecast,spread))
 
 
 def main():

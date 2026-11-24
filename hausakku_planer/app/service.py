@@ -1,8 +1,9 @@
 """Add-on service: scheduler and the web UI backend."""
-import asyncio, json, logging, math, os, sys, time
+import asyncio, json, logging, math, os, re, sys, time
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+import aiohttp
 from aiohttp import web
 import collector, dashboard_card, multiday, paths, prices, settings, shadow, views
 import ha_client
@@ -109,6 +110,42 @@ def bridge_attributes(entry,previous,plan=None):
     soc=soc_plan_attribute(plan)
     if soc:attrs['soc_plan']=soc
     return attrs
+
+TIBBER_CARDS_RE=re.compile(r'/tibber_prices_frontend/[A-Za-z0-9._-]+/tibber-prices-cards\.js')
+FRONTEND_URLS=('http://homeassistant:8123/','http://supervisor/core/')
+
+async def tibber_cards_url():
+    """Where Tibber Prices (0.40 and later) serves its cards: a versioned path named only on Home Assistant's
+    start page. The dashboard card loads the chart from there on displays that do not load it themselves
+    (Google Cast). None when the page cannot be read or names no such path."""
+    token=os.environ.get('SUPERVISOR_TOKEN')
+    for url in ([os.environ['HA_FRONTEND_URL']] if os.environ.get('HA_FRONTEND_URL') else list(FRONTEND_URLS)):
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as http:
+                async with http.get(url,headers={'Authorization':'Bearer '+token} if token and 'supervisor' in url else None) as r:
+                    if r.status!=200:continue
+                    found=TIBBER_CARDS_RE.search(await r.text())
+                    if found:return found.group(0)
+        except Exception:
+            continue
+    return None
+
+async def refresh_tibber_cards():
+    """At start: put the current card path on the report sensor at once, not only after the next run."""
+    f=paths.STATE/'bridge.json'
+    try:attrs=json.loads(f.read_text())
+    except (OSError,ValueError):return
+    cards=await tibber_cards_url()
+    if not cards or attrs.get('tibber_cards_url')==cards:return
+    attrs['tibber_cards_url']=cards
+    try:
+        async with connection() as ha:
+            state=(await ha.call('ha_get_state',entity_id=ha_client.report_sensor())).get('state')
+            await ha.call('ha_set_state',entity_id=ha_client.report_sensor(),state=state,attributes=attrs)
+        f.write_text(json.dumps(attrs,ensure_ascii=False))
+        log.info('Pfad der Tibber-Karten aktualisiert: %s',cards)
+    except Exception as exc:
+        log.warning('Pfad der Tibber-Karten nicht geschrieben (%s)',type(exc).__name__)
 
 SHADOW_FILE='shadow.json'
 
@@ -227,6 +264,8 @@ async def publish_report(entry):
     f=paths.STATE/'bridge.json'
     previous=json.loads(f.read_text()) if f.exists() else {}
     attrs=bridge_attributes(entry,previous,load_plan())
+    cards=await tibber_cards_url()
+    if cards:attrs['tibber_cards_url']=cards
     f.write_text(json.dumps(attrs,ensure_ascii=False))
     try:
         async with connection() as ha:
@@ -645,6 +684,7 @@ def make_app():
     async def start(app):
         app['task']=asyncio.create_task(app['scheduler'].loop())
         background(refresh_card())     # an add-on update brings a new card
+        background(refresh_tibber_cards())
     async def stop(app):app['task'].cancel()
     if os.environ.get('HAUSAKKU_NO_SCHEDULER')!='1':app.on_startup.append(start);app.on_cleanup.append(stop)
     return app

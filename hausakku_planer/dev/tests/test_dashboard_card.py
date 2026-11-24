@@ -107,6 +107,9 @@ const out = {
   next: c.nextPeriod([{start: '2026-11-02T12:15:00+01:00', end: '2026-11-02T14:45:00+01:00'},
                       {start: '2026-11-02T22:45:00+01:00', end: '2026-11-03T05:45:00+01:00'}], Date.parse('2026-11-02T20:00:00+01:00')),
   plan: c.socPlanPoints({start: '2026-11-02T20:00:00+01:00', initial_kwh: 2.5, minutes: [15, 30], kwh: [2.4, 2.3]}).length,
+  scriptNew: c.chartScriptPath({attributes: {tibber_cards_url: '/tibber_prices_frontend/0.40.0-1795412576/tibber-prices-cards.js'}}),
+  scriptOld: c.chartScriptPath(undefined),
+  scriptBad: c.chartScriptPath({attributes: {tibber_cards_url: 'https://evil.example/x.js'}}),
 };
 out.period = c.periodPresentation(out.next.start, out.next.end, Date.parse('2026-11-02T20:00:00+01:00'), 'Europe/Berlin').text;
 console.log(JSON.stringify(out));
@@ -117,6 +120,8 @@ console.log(JSON.stringify(out));
             r=subprocess.run(['node','check.mjs'],cwd=d,capture_output=True,text=True,timeout=60)
         self.assertEqual(r.returncode,0,r.stderr)
         out=json.loads(r.stdout)
+        self.assertEqual(out['scriptNew'],'/tibber_prices_frontend/0.40.0-1795412576/tibber-prices-cards.js')
+        self.assertEqual(out['scriptOld'],'/tibber_prices_frontend/tibber-prices-cards.js');self.assertEqual(out['scriptBad'],out['scriptOld'])
         self.assertEqual(out['measured'],'5,2 kWh');self.assertEqual(out['fromCapacity'],'8,0 kWh');self.assertFalse(out['missing'])
         self.assertEqual(out['target'],'+6,4 kWh bis Ziel');self.assertEqual(out['grid'],'−1,25 kW')
         self.assertEqual(out['period'],'22:45–05:45');self.assertEqual(out['plan'],3)

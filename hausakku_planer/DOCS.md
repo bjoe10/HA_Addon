@@ -143,6 +143,8 @@ Der Planer nimmt den typischen Tagesverlauf der letzten 28 Tage und ein Preisniv
 
 Dazu kommt eine **Wetterkorrektur**. Wind bestimmt den Börsenpreis am stärksten, im Winter fast allein, viel Sonne drückt ihn ebenfalls. Das Add-on holt dafür im Hauptlauf die Wind- und Strahlungsprognose von Open-Meteo für acht feste Punkte von der Nordsee bis Mitteldeutschland. Aus dem letzten Jahr lernt es, wie stark Wind und Sonne das Tagesniveau verschieben. Die Korrektur gilt nur, wenn sie auf den letzten 60 Tagen, die beim Lernen außen vor bleiben, besser lag als die Schätzung ohne Wetter. Der Bericht nennt die Korrektur je Tag, die Wochenbilanz den Fehler beider Schätzungen. Klappt der Abruf mehr als 2 Tage lang nicht, meldet sich das Add-on in Home Assistant.
 
+Zusätzlich beobachtet das Add-on, wie sicher sich die Wettermodelle sind (Streuung der 51 Ensemble-Läufe von ECMWF). Erst wenn sich nach mindestens vier Wochen zeigt, dass unsichere Tage größere Preisfehler hatten, richtet es den Abschlag auf geschätzte Preise danach aus: mehr Abschlag, wenn die Modelle uneins sind, weniger, wenn sie sich einig sind. Ohne diesen Nachweis bleibt der eingestellte Abschlag.
+
 Im Rückblick (September 2024 bis November 2026, mit den damals bekannten Prognosen) sank der mittlere Fehler je Stunde von 3,7 auf 3,2 ct, im Winter von 4,0 auf 3,1 ct. Schaltfenster gibt es weiterhin nur für bekannte Preise.
 
 ## Ersparnis

@@ -45,18 +45,50 @@ def _get(url,params,timeout=60):
         return json.loads(response.read().decode())
 
 
+FEATURES='points8'    # day = [mean wind cf, mean irradiance, wind cf per point...]; older caches held the first two only
+
+
 def daily_features(payload):
-    """{local date: [mean wind capacity factor, mean irradiance W/m2]} over all points; incomplete days skipped."""
+    """{local date: [mean wind capacity factor, mean irradiance W/m2, wind cf of each point]};
+    a day counts only when every point has at least 23 hours."""
     locations=payload if isinstance(payload,list) else [payload]
-    sums={}
+    per=[]
     for loc in locations:
-        hourly=loc.get('hourly',{})
+        hourly=loc.get('hourly',{});sums={}
         for stamp,wind,sun in zip(hourly.get('time',[]),hourly.get('wind_speed_100m',[]),hourly.get('shortwave_radiation',[])):
             if wind is None or sun is None:continue
             entry=sums.setdefault(stamp[:10],[0.,0.,0])
             entry[0]+=capacity_factor(float(wind));entry[1]+=float(sun);entry[2]+=1
-    need=len(locations)*23
-    return {d:[w/n,s/n] for d,(w,s,n) in sums.items() if n>=need}
+        per.append({d:(w/n,s/n) for d,(w,s,n) in sums.items() if n>=23})
+    days=set.intersection(*(set(p) for p in per)) if per else set()
+    return {d:[sum(p[d][0] for p in per)/len(per),sum(p[d][1] for p in per)/len(per)]+[p[d][0] for p in per] for d in days}
+
+
+ENSEMBLE_URL='https://ensemble-api.open-meteo.com/v1/ensemble'
+ENSEMBLE_MODEL='ecmwf_ifs025'    # 51 members, whole days for a week
+
+
+def ensemble_spread(payload):
+    """{local date: [member mean, member spread]} of the daily wind capacity factor averaged over the points.
+    The spread (standard deviation across members) says how sure the weather models are."""
+    locations=payload if isinstance(payload,list) else [payload]
+    members={}     # (date, member) -> [sum cf, hours]
+    for loc in locations:
+        hourly=loc.get('hourly',{});times=hourly.get('time',[])
+        for key,values in hourly.items():
+            if not key.startswith('wind_speed_100m'):continue
+            for stamp,wind in zip(times,values):
+                if wind is None:continue
+                entry=members.setdefault((stamp[:10],key),[0.,0]);entry[0]+=capacity_factor(float(wind));entry[1]+=1
+    need=len(locations)*23;days={}
+    for (day,_),(total,n) in members.items():
+        if n>=need:days.setdefault(day,[]).append(total/n)
+    out={}
+    for day,values in days.items():
+        if len(values)<10:continue
+        mean=sum(values)/len(values)
+        out[day]=[mean,math.sqrt(sum((v-mean)**2 for v in values)/len(values))]
+    return out
 
 
 def _params(**extra):
@@ -78,6 +110,7 @@ def save(path,state):
 def refresh(state,today,get=_get):
     """Archived short-lead forecasts up to yesterday (incremental, HISTORY_DAYS kept) and the current forecast."""
     history=dict(state.get('history',{}))
+    if any(len(v)<2+len(POINTS) for v in history.values()):history={}    # cache from before the per-point features: fetch again
     first=today-timedelta(days=HISTORY_DAYS)
     start=first
     if history and min(history)<=(first+timedelta(days=2)).isoformat():
@@ -88,7 +121,13 @@ def refresh(state,today,get=_get):
     history={d:v for d,v in history.items() if d>=first.isoformat()}
     forecast=daily_features(get(FORECAST_URL,_params(past_days=1,forecast_days=6)))
     if not forecast:raise ValueError('Empty Open-Meteo wind forecast')
-    return {**state,'history':history,'forecast':{'issued_at':datetime.now(TZ).isoformat(),'days':forecast}}
+    state={**state,'history':history,'forecast':{'issued_at':datetime.now(TZ).isoformat(),'days':forecast}}
+    try:
+        spread=ensemble_spread(get(ENSEMBLE_URL,{**_params(forecast_days=7),'hourly':'wind_speed_100m','models':ENSEMBLE_MODEL}))
+        if spread:state['ensemble']={'issued_at':datetime.now(TZ).isoformat(),'days':spread}
+    except Exception:
+        pass     # observation only: a missing ensemble never blocks the forecast
+    return state
 
 
 def exchange_profiles(spot):
@@ -105,12 +144,17 @@ def exchange_profiles(spot):
     return result
 
 
+RIDGE=1e-2     # per-point wind needs more shrinkage; walk-forward Nov 2025-Nov 2026: 2.66 -> 2.51 ct, winter 3.91 -> 3.53 ct
+
+
 def _features(weather_target,weather_anchor,k,persistence):
     decay=persistence**k
-    return [1.,weather_target[0],weather_anchor[0]*decay,weather_target[1]/100,weather_anchor[1]/100*decay]
+    base=[1.,weather_target[0],weather_anchor[0]*decay,weather_target[1]/100,weather_anchor[1]/100*decay]
+    points=list(weather_target[2:2+len(POINTS)])
+    return base+points+[0.]*(len(POINTS)-len(points))
 
 
-def _solve(rows,targets,ridge=1e-3):
+def _solve(rows,targets,ridge=RIDGE):
     n=len(rows[0])
     m=[[sum(x[i]*x[j] for x in rows)+(ridge*len(rows) if i==j and i>0 else 0.) for j in range(n)] for i in range(n)]
     b=[sum(x[i]*y for x,y in zip(rows,targets)) for i in range(n)]
@@ -146,7 +190,7 @@ def fit(spot,state,today,persistence=.3,long_days=56,weekday=True,holidays=True)
     history=state.get('history',{})
     rows=training_rows(exchange_profiles(spot),history,today,persistence,long_days,weekday,holidays)
     split=today-timedelta(days=VALIDATION_DAYS)
-    result={'fitted_on':today.isoformat(),'persistence':persistence,'rows':len(rows),'active':False}
+    result={'fitted_on':today.isoformat(),'persistence':persistence,'rows':len(rows),'active':False,'features':FEATURES}
     early={k:[r for r in rows if r[0]==k and r[1]<split] for k in HORIZONS}
     late=[r for r in rows if r[1]>=split]
     if any(len(v)<MIN_ROWS for v in early.values()) or len(late)<20:
@@ -166,7 +210,7 @@ def correction(state,model,factor):
     """callable(anchor date, day) -> Tibber EUR/kWh added to the daily level, or None if unknown."""
     days=(state.get('forecast') or {}).get('days',{})
     def apply(anchor,day):
-        if not model or not model.get('active'):return None
+        if not model or not model.get('active') or model.get('features')!=FEATURES:return None
         k=(day-anchor).days
         coef=model['coefficients'].get(str(min(max(k,1),max(HORIZONS))))
         target=days.get(day.isoformat());base=days.get(anchor.isoformat())
@@ -175,10 +219,10 @@ def correction(state,model,factor):
     return apply
 
 
-LOG_DAYS=60
+LOG_DAYS=90
 
 
-def log_forecast(path,tail,issued):
+def log_forecast(path,tail,issued,spread=None):
     """Keep the estimated daily level with and without weather correction per (issue day, target day).
     The first main run of a day counts; LOG_DAYS kept. Read by the weekly report."""
     path=Path(path)
@@ -190,8 +234,10 @@ def log_forecast(path,tail,issued):
     seen={(e['issued'],e['target']) for e in log}
     for day,values in sorted(levels.items()):
         if len(values)<23 or (issued.isoformat(),day) in seen:continue
-        log.append({'issued':issued.isoformat(),'target':day,'plain':sum(p for p,_ in values)/len(values),
-                    'weather':sum(w for _,w in values)/len(values)})
+        entry={'issued':issued.isoformat(),'target':day,'plain':sum(p for p,_ in values)/len(values),
+               'weather':sum(w for _,w in values)/len(values)}
+        if spread and day in spread:entry['spread']=spread[day][1]
+        log.append(entry)
     cutoff=(issued-timedelta(days=LOG_DAYS)).isoformat()
     log=[e for e in log if e['target']>=cutoff]
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -206,3 +252,64 @@ def week_errors(log,actual,start,end):
            for e in log if start.isoformat()<=e['target']<end.isoformat() and e['target'] in actual]
     if not pairs:return None
     return {'count':len(pairs),'plain':sum(p for p,_ in pairs)/len(pairs),'weather':sum(w for _,w in pairs)/len(pairs)}
+
+
+# Does the ensemble spread tell which estimates go wrong? Watched first, used only with evidence.
+SPREAD_MIN_DAYS=28        # at least four weeks of logged spreads
+SPREAD_MIN_PAIRS=40
+SPREAD_MIN_CORR=.25       # rank correlation between spread and the size of the price error
+SPREAD_MIN_RATIO=1.3      # errors of the most uncertain third vs the most certain third
+SPREAD_SCALE=(.5,2.5)     # the discount moves between half and two and a half times the setting
+
+
+def _ranks(values):
+    order=sorted(range(len(values)),key=lambda i:values[i]);ranks=[0.]*len(values);i=0
+    while i<len(order):
+        j=i
+        while j+1<len(order) and values[order[j+1]]==values[order[i]]:j+=1
+        for k in range(i,j+1):ranks[order[k]]=(i+j)/2
+        i=j+1
+    return ranks
+
+
+def _corr(x,y):
+    mx=sum(x)/len(x);my=sum(y)/len(y)
+    sx=math.sqrt(sum((a-mx)**2 for a in x));sy=math.sqrt(sum((b-my)**2 for b in y))
+    return sum((a-mx)*(b-my) for a,b in zip(x,y))/(sx*sy) if sx and sy else 0.
+
+
+def evaluate_spread(log,actual,today):
+    """Verdict on the spread from the forecast log and real daily mean prices {date iso: EUR/kWh}."""
+    pairs=[(e['spread'],abs(e['weather']-actual[e['target']])) for e in log if e.get('spread') is not None and e['target'] in actual]
+    first=min((e['issued'] for e in log if e.get('spread') is not None),default=None)
+    days=(today-date.fromisoformat(first)).days if first else 0
+    result={'pairs':len(pairs),'days':days,'active':False,'since':first,'evaluated_on':today.isoformat()}
+    if days<SPREAD_MIN_DAYS or len(pairs)<SPREAD_MIN_PAIRS:
+        return {**result,'reason':f'in Beobachtung ({days} von {SPREAD_MIN_DAYS} Tagen, {len(pairs)} von {SPREAD_MIN_PAIRS} Vergleichen)'}
+    spreads=[s for s,_ in pairs];errors=[e for _,e in pairs]
+    corr=_corr(_ranks(spreads),_ranks(errors))
+    ordered=sorted(pairs);third=len(ordered)//3
+    low=sum(e for _,e in ordered[:third])/third;high=sum(e for _,e in ordered[-third:])/third
+    ratio=high/low if low>0 else float('inf')
+    result.update(rank_corr=corr,error_certain=low,error_uncertain=high,ratio=ratio,median_spread=sorted(spreads)[len(spreads)//2])
+    if corr>=SPREAD_MIN_CORR and ratio>=SPREAD_MIN_RATIO:
+        return {**result,'active':True,'reason':'nachgewiesen'}
+    return {**result,'reason':'kein ausreichender Zusammenhang'}
+
+
+def discount_scale(evaluation,spread,days):
+    """Factor for the discount on estimated prices from the spread of the estimated days; 1 without evidence."""
+    if not (evaluation or {}).get('active') or not evaluation.get('median_spread'):return 1.
+    values=[spread[d][1] for d in days if d in (spread or {})]
+    if not values:return 1.
+    lo,hi=SPREAD_SCALE
+    return min(hi,max(lo,sum(values)/len(values)/evaluation['median_spread']))
+
+
+def daily_actual(history):
+    """{local date iso: mean price} from price rows ({start, price}); only complete days."""
+    days={}
+    for r in history:
+        t=datetime.fromtimestamp(r['start'],TZ)
+        days.setdefault(t.date().isoformat(),{}).setdefault(t.hour,[]).append(r['price'])
+    return {d:sum(sum(v)/len(v) for v in h.values())/len(h) for d,h in days.items() if len(h)>=23}

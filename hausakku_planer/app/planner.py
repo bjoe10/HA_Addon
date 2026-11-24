@@ -176,7 +176,13 @@ def report(plan):
                     parts=[f"{d[5:]} {v*100:+.1f}" for d,v in sorted(corrections.items())]
                     lines.append(f"Wetterkorrektur Preisniveau (Wind/Sonne Deutschland): {'; '.join(parts)} ct; "
                                  f"geprüft auf {weather.get('validation_days',0)} Tagen: Tagesfehler {weather.get('validation_error_plain',0)*100:.2f} → {weather.get('validation_error_weather',0)*100:.2f} ct Börse.")
-                elif weather.get('reason') and weather.get('reason')!='ausgeschaltet':
+                spread=weather.get('spread') or {}
+                if weather.get('discount'):
+                    d=weather['discount']
+                    lines.append(f"Abschlag auf geschätzte Preise {d['used']*100:.0f} % statt {d['base']*100:.0f} % (Windprognose {'unsicherer' if d['scale']>1 else 'sicherer'} als üblich, Faktor {d['scale']:.2f}).")
+                elif spread.get('reason'):
+                    lines.append('Unsicherheit der Windprognose: '+spread['reason']+'.')
+                if not corrections and weather.get('reason') and weather.get('reason')!='ausgeschaltet':
                     lines.append('Wetterkorrektur Preisniveau nicht aktiv: '+weather['reason']+(' · '+weather['warning'] if weather.get('warning') else '')+'.')
             source=plan.get('price_history_source',{})
             if source.get('reconstructed_intervals'):
@@ -524,7 +530,7 @@ async def run(args):
             extra=spot_prices.reconstructed_history(spot,calibration,archive)
             price_history=archive+extra
             price_source.update(calibration=calibration,reconstructed_intervals=len(extra))
-    weather_price={'active':False,'reason':'ausgeschaltet'};correction=None
+    weather_price={'active':False,'reason':'ausgeschaltet'};correction=None;weather_state={}
     if config.get('tail_price_weather') and config.get('tail_price_model')=='daily_shape':
         mark('Wetter für Preise')
         weather_path=BASE/'state/training/price_weather.json'
@@ -536,6 +542,13 @@ async def run(args):
                 if spot:state['model']=price_weather.fit(spot,state,datetime.now(TZ).date(),persistence=float(config.get('tail_price_persistence',.7)),
                     long_days=int(config.get('tail_price_long_days',28)),weekday=bool(config.get('tail_price_weekday',False)),
                     holidays=bool(config.get('tail_price_holidays',False)))
+                # Watched for a month first: does the ensemble spread tell which estimates go wrong?
+                try:
+                    log_path=BASE/'state/price_forecast_log.json'
+                    log=json.loads(log_path.read_text()) if log_path.exists() else []
+                    state['spread_eval']=price_weather.evaluate_spread(log,price_weather.daily_actual(price_history),datetime.now(TZ).date())
+                except Exception as exc:
+                    print('Auswertung der Wetter-Unsicherheit fehlgeschlagen ('+type(exc).__name__+').',file=sys.stderr)
                 price_weather.save(weather_path,state)
         except Exception as exc:
             # A failed fetch keeps the stored forecast; without one the estimate stays as it was.
@@ -548,6 +561,16 @@ async def run(args):
         elif model.get('active'):
             weather_price.update(active=False,reason='Tibber-Umrechnung nicht exakt')
         weather_price['forecast_issued_at']=(state.get('forecast') or {}).get('issued_at')
+        weather_state=state
+        evaluation=state.get('spread_eval') or {}
+        weather_price['spread']={k:v for k,v in evaluation.items() if k in ('active','reason','pairs','days','rank_corr','ratio')}
+        known=max((datetime.fromisoformat(r['start_time']).astimezone(TZ).date() for r in snapshot['prices']),default=datetime.now(TZ).date())
+        tail_days=[(known+timedelta(days=k)).isoformat() for k in (1,2,3)]
+        scale=price_weather.discount_scale(evaluation,(state.get('ensemble') or {}).get('days'),tail_days)
+        if scale!=1.:
+            base=float(config.get('estimated_value_discount',0.))
+            config={**config,'estimated_value_discount':min(.5,base*scale)}
+            weather_price['discount']={'base':base,'scale':scale,'used':config['estimated_value_discount']}
     mark('Optimierung')
     plan=compute_plan(snapshot,config,learning_artifact=artifact,dataset=dataset,
                       price_history=price_history,price_evidence=evidence,
@@ -606,7 +629,7 @@ async def run(args):
             shadow_params=replace(zero_params,terminal_value_curve=tuple(map(tuple,curve)))
             shadow[label]=choose_operation(rows,shadow_params,optimize(rows,shadow_params),config)['plan']
         if plan['multiday_forecast'].get('uncorrected_prices'):
-            try:price_weather.log_forecast(BASE/'state/price_forecast_log.json',plan['multiday_forecast'],datetime.now(TZ).date())
+            try:price_weather.log_forecast(BASE/'state/price_forecast_log.json',plan['multiday_forecast'],datetime.now(TZ).date(),(weather_state.get('ensemble') or {}).get('days'))
             except Exception as exc:print('Preisprognose-Protokoll fehlgeschlagen ('+type(exc).__name__+').',file=sys.stderr)
         plan['multiday_issue_id']=archive_issue(price_path,snapshot,plan['multiday_forecast'],plan['plan'],zero_policy,**shadow)
         plan['multiday_validation']=score_issues(price_path,dataset,snapshot['collected_at'],budget_s=0.)   # scored above, only read here

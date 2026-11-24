@@ -46,7 +46,7 @@ def synthetic(days=420,effect=-.08,noise=.01,seed=1):
     wind={};spot={};history={}
     for i in range(days+5):
         d=first+timedelta(days=i);cf=rng.random();wind[d]=cf
-        history[d.isoformat()]=[cf,100.]
+        history[d.isoformat()]=[cf,100.]+[cf]*8
         level=.12+effect*cf+rng.gauss(0,noise)
         for h in range(24):
             t=datetime.combine(d,datetime.min.time(),TZ).replace(hour=h).timestamp()
@@ -60,7 +60,7 @@ class FitTests(unittest.TestCase):
         self.assertEqual(price_weather.capacity_factor(30.),0.)
         days=[date(2026,11,18),date(2026,11,19)]
         features=price_weather.daily_features(weather_payload(days,lambda d:12.,lambda d:50.))
-        self.assertEqual(features['2026-11-18'],[1.,50.])
+        self.assertEqual(features['2026-11-18'],[1.,50.]+[1.]*8)
         partial=weather_payload(days,lambda d:12.)
         for loc in partial:
             for key in ('time','wind_speed_100m','shortwave_radiation'):loc['hourly'][key]=loc['hourly'][key][:30]
@@ -71,8 +71,8 @@ class FitTests(unittest.TestCase):
         model=price_weather.fit(spot,state,today)
         self.assertTrue(model['active'],model.get('reason'))
         self.assertLess(model['validation_error_weather'],model['validation_error_plain'])
-        self.assertLess(model['coefficients']['2'][1],-.05)          # windy target day: cheaper
-        state['forecast']={'days':{'2026-11-18':[.5,100.],'2026-11-20':[1.,100.]}}
+        self.assertLess(sum(model['coefficients']['2'][i] for i in [1]+list(range(5,13))),-.05)   # windy target day: cheaper
+        state['forecast']={'days':{'2026-11-18':[.5,100.]+[.5]*8,'2026-11-20':[1.,100.]+[1.]*8}}
         corr=price_weather.correction(state,model,1.19)
         windy=corr(date(2026,11,18),date(2026,11,20));calm_unknown=corr(date(2026,11,18),date(2026,11,21))
         self.assertLess(windy,0);self.assertIsNone(calm_unknown)
@@ -102,7 +102,7 @@ class FitTests(unittest.TestCase):
         self.assertEqual(calls[0][1]['start_date'],(date(2026,11,17)-timedelta(days=price_weather.HISTORY_DAYS)).isoformat())
         self.assertIn('2026-11-16',state['history']);self.assertIn('2026-11-20',state['forecast']['days'])
         state=price_weather.refresh(state,date(2026,11,18),get=fake)
-        self.assertEqual(calls[2][1]['start_date'],'2026-11-14')
+        self.assertEqual(calls[3][1]['start_date'],'2026-11-14')
         self.assertGreaterEqual(min(state['history']),(date(2026,11,18)-timedelta(days=price_weather.HISTORY_DAYS)).isoformat())
         self.assertEqual(calls[0][1]['latitude'].count(','),len(price_weather.POINTS)-1)
 
@@ -120,6 +120,56 @@ class LogTests(unittest.TestCase):
         self.assertEqual(errors['count'],2)
         self.assertAlmostEqual(errors['plain'],.025);self.assertAlmostEqual(errors['weather'],.015)
         self.assertIsNone(price_weather.week_errors(log,{},date(2026,11,16),date(2026,11,23)))
+
+
+class SpreadTests(unittest.TestCase):
+    def test_ensemble_spread_per_day(self):
+        times=[f'2026-11-23T{h:02d}:00' for h in range(24)]
+        hourly={'time':times,'wind_speed_100m':[8.]*24}
+        for m in range(1,21):hourly[f'wind_speed_100m_member{m:02d}']=[3.+m*.4]*24     # members disagree
+        spread=price_weather.ensemble_spread([{'hourly':hourly}]*8)
+        mean,sd=spread['2026-11-23'];self.assertGreater(sd,.1)
+        calm={'time':times,**{f'wind_speed_100m_member{m:02d}':[12.]*24 for m in range(1,21)}}
+        self.assertAlmostEqual(price_weather.ensemble_spread([{'hourly':calm}]*8)['2026-11-23'][1],0.)
+        self.assertEqual(price_weather.ensemble_spread([{'hourly':{'time':times,'wind_speed_100m':[8.]*24}}]),{})   # too few members
+
+    def log(self,n,related=True,start=date(2026,11,22)):
+        rng=random.Random(5);out={};actual={}
+        log=[]
+        for i in range(n):
+            issued=start+timedelta(days=i//2);target=(issued+timedelta(days=2+i%2)).isoformat()
+            spread=rng.random()*.2;err=(spread*.5 if related else rng.random()*.1)+rng.random()*.01
+            actual[target+str(i)]=.40
+            log.append({'issued':issued.isoformat(),'target':target+str(i),'plain':.40,'weather':.40+err,'spread':spread})
+        return log,actual
+
+    def test_evaluation_waits_then_decides(self):
+        log,actual=self.log(70)
+        early=price_weather.evaluate_spread(log,actual,date(2026,12,10))
+        self.assertFalse(early['active']);self.assertIn('Beobachtung',early['reason'])
+        done=price_weather.evaluate_spread(log,actual,date(2026,12,22))
+        self.assertTrue(done['active'],done);self.assertGreater(done['rank_corr'],.5)
+        log,actual=self.log(70,related=False)
+        none=price_weather.evaluate_spread(log,actual,date(2026,12,22))
+        self.assertFalse(none['active']);self.assertIn('rank_corr',none)
+
+    def test_discount_scale_only_with_evidence(self):
+        spread={'2026-12-24':[.3,.10],'2026-12-25':[.3,.10]}
+        ev={'active':True,'median_spread':.05}
+        self.assertAlmostEqual(price_weather.discount_scale(ev,spread,['2026-12-24','2026-12-25']),2.)
+        self.assertEqual(price_weather.discount_scale(ev,{'2026-12-24':[.3,.5]},['2026-12-24']),2.5)    # capped
+        self.assertEqual(price_weather.discount_scale({'active':False},spread,['2026-12-24']),1.)
+        self.assertEqual(price_weather.discount_scale(ev,{},['2026-12-24']),1.)
+
+    def test_daily_actual_needs_whole_days(self):
+        base=datetime(2026,11,20,tzinfo=TZ).timestamp()
+        rows=[{'start':base+900*i,'price':.4} for i in range(96)]+[{'start':base+86400+900*i,'price':.3} for i in range(40)]
+        got=price_weather.daily_actual(rows);self.assertEqual(list(got),['2026-11-20']);self.assertAlmostEqual(got['2026-11-20'],.4)
+
+    def test_old_model_is_not_applied_to_new_features(self):
+        model={'active':True,'persistence':.3,'coefficients':{'1':[0.]*5,'2':[0.]*5,'3':[0.]*5}}
+        state={'forecast':{'days':{'2026-11-23':[.5,50.]+[.5]*8,'2026-11-24':[.5,50.]+[.5]*8}}}
+        self.assertIsNone(price_weather.correction(state,model,1.19)(date(2026,11,23),date(2026,11,24)))
 
 
 if __name__=='__main__':unittest.main()

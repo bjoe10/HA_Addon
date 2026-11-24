@@ -22,7 +22,15 @@ const OWN_KEYS = [
 const option = (config, key) => config[key] ?? ADDON[key] ?? DEFAULTS[key];
 const ACTIVE_WATTS = 10;
 const CHART_ELEMENT = 'tibber-prices-chart-card';
-const CHART_SCRIPT_PATH = '/tibber_prices_frontend/tibber-prices-cards.js';
+const CHART_SCRIPT_PATH = '/tibber_prices_frontend/tibber-prices-cards.js'; // before Tibber Prices 0.40
+const CHART_SCRIPT_RE = /^\/tibber_prices_frontend\/[A-Za-z0-9._-]+\/tibber-prices-cards\.js$/;
+
+// Since Tibber Prices 0.40 the cards live under a versioned path that only Home Assistant's start page names.
+// The add-on reads it there and puts it on its report sensor; a casting display cannot read the start page itself.
+export function chartScriptPath(reportState) {
+  const path = reportState?.attributes?.tibber_cards_url;
+  return typeof path === 'string' && CHART_SCRIPT_RE.test(path) ? path : CHART_SCRIPT_PATH;
+}
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
 export function batteryFillPresentation(state) {
@@ -451,7 +459,8 @@ class TibberPricesBatteryChartCard extends HTMLElementBase {
       try {
         await defined();
         if (customElements.get(CHART_ELEMENT)) return;
-        const url = typeof this._hass.hassUrl === 'function' ? this._hass.hassUrl(CHART_SCRIPT_PATH) : CHART_SCRIPT_PATH;
+        const path = chartScriptPath(this._hass.states[this._planReportEntity]);
+        const url = typeof this._hass.hassUrl === 'function' ? this._hass.hassUrl(path) : path;
         await new Promise((resolve, reject) => {
           const script = document.createElement('script');
           script.type = 'module';

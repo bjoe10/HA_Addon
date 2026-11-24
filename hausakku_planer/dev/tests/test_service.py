@@ -421,3 +421,18 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(service.due_runs(datetime(2026,11,3,8,0,30,tzinfo=tz),datetime(2026,11,3,7,59,40,tzinfo=tz)),[])
 
 if __name__=='__main__':unittest.main()
+
+
+class TibberCardsTests(unittest.TestCase):
+    def test_versioned_path_is_found_on_the_start_page(self):
+        from aiohttp import web as w
+        from aiohttp.test_utils import TestServer
+        page='<html><script type="module" src="/tibber_prices_frontend/0.40.0-1795412576/tibber-prices-cards.js"></script></html>'
+        async def go(body):
+            app=w.Application();app.router.add_get('/',lambda r:w.Response(text=body,content_type='text/html'))
+            async with TestServer(app) as server:
+                os.environ['HA_FRONTEND_URL']=str(server.make_url('/'))
+                try:return await service.tibber_cards_url()
+                finally:del os.environ['HA_FRONTEND_URL']
+        self.assertEqual(asyncio.run(go(page)),'/tibber_prices_frontend/0.40.0-1795412576/tibber-prices-cards.js')
+        self.assertIsNone(asyncio.run(go('<html>nothing</html>')))

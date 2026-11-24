@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0
+- **Behoben: Dashboard-Karte auf Cast-Displays (Google Nest Hub) leer seit Tibber Prices 0.40.** Die Integration liefert ihre Karten jetzt unter einer Adresse mit Versionsnummer aus, die nur die Startseite von Home Assistant nennt. Browser laden sie von selbst, ein Cast-Display nicht. Das Add-on liest die Adresse jetzt aus und schreibt sie als Attribut `tibber_cards_url` in den Bericht-Sensor, und die Karte lädt das Tibber-Diagramm von dort. Das gilt auch für künftige Tibber-Updates.
+- **Wind je Region.** Die Wetterkorrektur lernt für jeden der acht Windpunkte ein eigenes Gewicht, statt alle zu mitteln. Rückblick Monat für Monat über das letzte Jahr: Tagesfehler 2,66 → 2,51 ct, im Winter 3,91 → 3,53 ct. Das Wetterarchiv wird dafür einmal neu geladen.
+- **Unsicherheit der Windprognose, erst beobachtet.** Im Hauptlauf holt das Add-on zusätzlich die 51 Ensemble-Läufe von ECMWF (Open-Meteo) und protokolliert, wie weit sie je Folgetag auseinandergehen. Nach mindestens 28 Tagen und 40 Vergleichen prüft es selbst, ob unsichere Tage größere Preisfehler hatten (Rangkorrelation ab 0,25 und unsicheres Drittel mindestens 1,3× so weit daneben wie das sichere). Nur dann folgt der Abschlag auf geschätzte Preise der Unsicherheit, zwischen der Hälfte und dem 2,5-Fachen der Einstellung. Bis dahin ändert sich am Plan nichts. Bericht, Wochenbilanz und Handy-Kurzfassung nennen den Stand.
+- Der Bericht der Preisschätzung hält jetzt 90 statt 60 Tage.
+
 ## 0.15.2
 - **Wochenbilanz übersteht kurze Zählerausfälle.** Fällt ein Zähler bis zu 12 Stunden aus (z. B. der Tibber Pulse nachts), bucht Home Assistant die verpasste Energie in die erste Stunde danach. Die Wochenbilanz verteilt diese Stunde jetzt gleichmäßig auf die Lücke, die Summe bleibt exakt, und vermerkt das im Bericht. Vorher brach sie ab. Längere Lücken und Lücken am Ende der Woche bleiben offen.
 

@@ -63,3 +63,10 @@ class FillGapTests(unittest.TestCase):
         h[38]['grid']=None;h[39]['grid']=None            # at the end: no catch-up yet
         self.assertEqual(weekly_report.fill_gaps(h),{})
         self.assertIsNone(h[12]['grid']);self.assertIsNone(h[39]['grid'])
+
+
+class SpreadTextTests(unittest.TestCase):
+    def test_spread_lines(self):
+        self.assertIn('Beobachtung',weekly_report.spread_text({'reason':'in Beobachtung (5 von 28 Tagen, 9 von 40 Vergleichen)'}))
+        self.assertIn('nicht genutzt',weekly_report.spread_text({'rank_corr':.1,'ratio':1.1,'pairs':50}))
+        self.assertIn('aktiv',weekly_report.spread_text({'active':True,'rank_corr':.4,'ratio':1.8,'pairs':50}))
