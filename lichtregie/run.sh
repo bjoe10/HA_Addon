@@ -55,7 +55,7 @@ general = {
 # Gehört in „sessioncontrol“ (in „general“ ignoriert, 0.9.27); im Log: „session to be interrupted: "yes"“
 sessioncontrol = {
   allow_session_interruption = "yes";
-  session_timeout = 20;
+  session_timeout = 60;          # kleinster erlaubter Wert
 };
 stdout = {
   output_format = "S16_LE";

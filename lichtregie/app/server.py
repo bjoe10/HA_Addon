@@ -111,7 +111,7 @@ def _slow(now):
     Aufnahmeverzeichnis lesen und über Tausende Messwerte rechnen kostete Rechenzeit neben der Show."""
     if now - SLOW["at"] >= 1.0:
         SLOW.update(at=now, data={"senden": sending(now) and (g := heads.gaps(SENT)) and dict(g, verworfen=dict(DROPPED)) or None, "lampen": lamps.stats(now),
-                                  "aufnahme": record.status(now), "beatthis": downbeat.status(), "airplay": airplay.status(now),
+                                  "aufnahme": record.status(now), "beatthis": downbeat.status(), "liedkarte": engine.map_status(), "airplay": airplay.status(now),
                                   "bilder": engine.BEAT.get("bilder")})
     return SLOW["data"]
 
@@ -225,12 +225,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(record.status())
         elif self.path == "/api/geraete_neustart":   # Steckdosen aus und wieder ein
             self._json({"ok": party.restart_devices()})
+        elif self.path == "/api/liedkarte_neu":   # Liedkarte des laufenden Liedes vergessen, neu lernen
+            self._json({"ok": engine.forget_map()})
         elif self.path == "/api/wuerfeln":     # neues Thema für das laufende Lied
             self._json({"ok": engine.reroll()})
         elif self.path == "/api/settings":
             changed = settings.update(body)
             laser.apply({})                    # neue Grenzen sofort anwenden
-            if "nebel" in changed:             # Nebel ändert die Szenenauswahl
+            if "nebel" in changed or "liedkarte" in changed:   # Szenenauswahl bzw. Teile des Liedes neu
                 engine.restart_beat()
             self._json(SETTINGS)
         elif self.path == "/api/laser":        # Laserkanäle von Hand

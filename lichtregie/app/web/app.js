@@ -140,6 +140,7 @@ function showStatus(d) {
   }
   spots = d.spots || {};
   showSync(d.sync);
+  showMap(d.liedkarte, l);
   draw();
 }
 // --- Schlaganzeige: zählt im Browser im Takt weiter ---------------------------------------------------
@@ -165,6 +166,8 @@ function beatLoop() {
   const beat = b == null ? -1 : ((Math.floor(b) % 4) + 4) % 4;
   const bar = b == null ? -1 : ((Math.floor(b / 4) % 8) + 8) % 8;
   all('#beat i').forEach((el, i) => { el.classList.toggle('on', i === beat); el.classList.toggle('eins', i === 0); });
+  const cur = $('kartecur');
+  if (cur && mapSpan && b != null) cur.style.left = Math.max(0, Math.min(100, (b - mapSpan.von) / (mapSpan.bis - mapSpan.von) * 100)) + '%';
   all('#phrase .bar').forEach((el, bi) => {
     el.classList.toggle('cur', bi === bar);
     el.querySelectorAll('i').forEach((dot, di) => { dot.classList.toggle('on', bi === bar && di === beat); dot.classList.toggle('eins', di === 0); });
@@ -202,6 +205,36 @@ function showSync(s) {
                                : 'geschätzt, Beat This rechnet noch') : '')
       + (s.ereignisse.length ? ' · ' + s.ereignisse.join(', ') : '');
 }
+// --- Liedkarte (Test): Abschnitte als Balken, Strich = aktueller Schlag ------------------------------------
+const TEILFARBE = {Intro: '#7fdcff', Strophe: '#8e8e9a', Refrain: '#ff9500', Drop: '#ff453a', Break: '#3a6bff',
+  Outro: '#bf5af2'};
+let mapSpan = null;              // {von, bis} der Karte in Schlägen, für den Strich
+function showMap(k, l) {
+  const secs = k && k.abschnitte;
+  $('karte').hidden = !secs;
+  $('karteneu').hidden = !(settings.liedkarte && l && l.interpret);
+  if (secs) {
+    const key = JSON.stringify(secs);
+    if ($('karte').dataset.key !== key) {
+      $('karte').dataset.key = key;
+      $('karte').innerHTML = secs.map(s => `<span style="flex:${s.bis - s.von};background:${TEILFARBE[s.name] || '#888'}"`
+        + ` title="${esc(s.name)} ${esc(s.gruppe)}: Takt ${s.von / 4 + 1}–${s.bis / 4}">${esc(s.name)} ${esc(s.gruppe)}</span>`).join('')
+        + '<div id="kartecur"></div>';
+    }
+    mapSpan = {von: secs[0].von, bis: secs[secs.length - 1].bis};
+  } else mapSpan = null;
+  const parts = [];
+  if (!settings.liedkarte) parts.push('Aus: Die Show schätzt die Teile wie bisher.');
+  else if (secs) parts.push(`Karte für dieses Lied: ${secs.length} Abschnitte`);
+  else if (l) parts.push('Für dieses Lied noch keine Karte: wird jetzt gelernt, gilt ab dem nächsten Abspielen.');
+  if (k && k.lernt) parts.push(`lernt mit: ${k.lernt.sekunden} s` + (k.lernt.dauer ? ` von ${k.lernt.dauer} s` : ''));
+  if (k && k.letzte) parts.push(`zuletzt ${esc(k.letzte.lied.split('|').reverse().join(' – '))}: `
+    + (k.letzte.grund ? 'keine Karte (' + esc(k.letzte.grund) + ')' : `${k.letzte.abschnitte} Abschnitte gelernt`));
+  if (k && k.fehler) parts.push('Fehler: ' + esc(k.fehler));
+  $('kartestat').innerHTML = parts.join(' · ');
+}
+$('karteneu').addEventListener('click', () => api('api/liedkarte_neu', {}));
+
 for (const [id, body] of [['syncm4', {schlaege: -4}], ['syncp4', {schlaege: 4}], ['syncm1', {schlaege: -1}],
                           ['syncp1', {schlaege: 1}], ['eins', {eins: 4}], ['einsphrase', {eins: 32}]]) {
   $(id).addEventListener('click', () => api('api/sync', body));

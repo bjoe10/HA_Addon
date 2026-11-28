@@ -72,6 +72,7 @@ class Analyzer:
         self.ring = deque()                                    # (Ton mono, Zeit am Ende) der letzten RING_SEC s
         self.ring_n = 0
         self.tap = None                                        # Abgriff für die Aufnahme
+        self.feat_tap = None                                   # Abgriff für die Liedkarte (Spektrum je Hop)
         self.rest = b""                                        # angefangener Stereo-Frame aus dem letzten Lesen
         self.inputs = deque(maxlen=4000)                       # (Zeit, Samples) je Lesen: Eingangsrate prüfen
         self.rate_cache = (0.0, None)                          # Eingangsrate, höchstens einmal pro Sekunde gerechnet
@@ -151,6 +152,12 @@ class Analyzer:
         self.last_audio = t
         mag = np.abs(np.fft.rfft(self.buf * self.win))
         e_bass = float(np.mean(mag[self.bass_bins] ** 2))
+        if self.feat_tap is not None:
+            try:
+                self.feat_tap(t, mag, rms)
+            except Exception as err:      # die Liedkarte darf die Analyse nie stören
+                print(f"Liedkarte: Abgriff Fehler {err!r}", flush=True)
+                self.feat_tap = None
         log_bass = math.log1p(e_bass)
         log_spec = np.log1p(mag[self.broad_bins])
         bass_flux = max(0.0, log_bass - self.prev_log_bass)

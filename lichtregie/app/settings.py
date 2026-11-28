@@ -17,6 +17,7 @@ SETTINGS = {
     # spielt (Puffer 1 s; gemessen 15.11.2026 mit Aufnahmen und Beat This!). Die Show hängt so weit zurück.
     "audio": True, "ton_vorlauf": 1.0, "takttest": False,
     "beatthis": True,                                    # „1“ im Takt mit Beat This (downbeat.py)
+    "liedkarte": False,                                  # Lichtregie 2 (Test): Teile des Liedes aus liedkarte.py
     # Lampen über HA
     "lampen": True, "lampen_decke": 40, "lampen_vitrine": 100, "lampen_vorlauf": 0.8,
     # Ambilights: Farbwechsel alle so viele Schläge (0 = nach dem Lied: 8 oder 16 Takte; mindestens ein Takt),
@@ -50,7 +51,7 @@ for _old in ("lampen_dunkel", "audio_versatz", "tv_blitz", "kugel_wackeln"):   #
 
 # Erlaubte Werte je Einstellung: bool oder (Typ, min, max)
 RULES = {
-    "beatthis": bool, "strobe": bool, "nebel": bool, "anschub": bool, "lampen": bool, "audio": bool, "takttest": bool,
+    "beatthis": bool, "liedkarte": bool, "strobe": bool, "nebel": bool, "anschub": bool, "lampen": bool, "audio": bool, "takttest": bool,
     "laser": bool, "automatik": bool, "party_aus_min": (int, 1, 240),
     "lampen_hart": bool, "lampentest": bool, "lampen_wechsel": (float, 0.0, 64.0),
     "tv_hell": (int, 0, 100), "tv_blinder": (int, 0, 2), "tv_flash": (int, 0, 2), "tv_vorlauf": (float, 0.0, 1.0),

@@ -100,6 +100,9 @@ Show starten. **Aus:** Show stoppen, Köpfe dunkel, Geräte aus, Lampen zurück 
   - *LED-Streifen* (nur mit eingetragenem Streifen): Helligkeit der Farbe, Blinder (aus / Drop und Höhepunkt /
     zusätzlich jeder Phrasenwechsel) und Flash auf der „1“ (aus / Höhepunkt und Drop / jeder Takt), je mit Dauer
     und Helligkeit.
+  - *Liedkarte (Test):* Die Show richtet sich nach den Teilen des Liedes (Intro, Strophe, Refrain, Drop, Break,
+    Outro), die die Lichtregie beim ersten vollständigen Abspielen gelernt hat, statt sie aus Phrasen zu schätzen.
+    Balken mit den Abschnitten und dem aktuellen Schlag; „Karte neu lernen“, wenn sie nicht passt. Aus = wie bisher.
 - **Einrichten** (einmal einstellen): Raum antippen (beide Köpfe zielen auf den Punkt), einzelne Kanäle der Köpfe
   und des Lasers von Hand, Laser-Steckdose, Ton und Takt (Audio, Takt-Test, Ton-Vorlauf), Lampen einstellen
   (Lampen-Test, Vorlauf der Lampen und des LED-Streifens), Bewegung der Köpfe (Tempo, Anschub, Vorsteuerung),

@@ -117,6 +117,22 @@ assert s["lampen_decke"] == 150 and s["strobe"] is False and "unbekannt" not in 
 assert post("/api/laser", {"values": {"up_down": 255}})["gesendet"]["up_down"] == s["laser_ud_max"]
 assert "1" in post("/api/set", {"heads": {"1": {"hell": 80}}})
 assert "1" in post("/api/target", {"x": 2.5, "y": 3.0, "z": 0.0})
+# Liedkarte (Test): mit Schalter und gespeichertem Raster lädt die Show die Karte; „neu lernen“ löscht sie
+import liedkarte  # noqa: E402
+import raster  # noqa: E402
+raster.save("Test|Testlied", 128, 4.0)
+liedkarte.save("Test|Testlied", {"bpm": 128, "shift": 4.0, "abschnitte": [
+    {"von_s": 0.0, "bis_s": 15.0, "name": "Intro", "gruppe": "A"},
+    {"von_s": 15.0, "bis_s": 60.0, "name": "Refrain", "gruppe": "B"}]})
+post("/api/settings", {"liedkarte": True})
+k = engine.map_status()
+assert [s["von"] for s in k["abschnitte"]] == [4, 36] and engine.BEAT["lied"], k
+time.sleep(0.3)
+assert liedkarte.CAP.key is None or liedkarte.CAP.key == "Test|Testlied"
+assert post("/api/liedkarte_neu", {})["ok"] and liedkarte.get("Test|Testlied") is None
+assert engine.map_status()["abschnitte"] is None and "liedkarte" in server.status()
+post("/api/settings", {"liedkarte": False})
+print("Liedkarte: Schalter, Laden und neu lernen ok")
 engine.stop_all()
 time.sleep(0.2)
 assert laser.STATE["mode"] == 0 and not engine.SPOTS

@@ -12,6 +12,7 @@ import heads
 import lamps
 import laser
 import downbeat
+import liedkarte
 import raster
 import record
 import show
@@ -25,9 +26,12 @@ from settings import SETTINGS
 from tempo import tempo
 
 AUDIO = audio.Analyzer() if (audio is not None and (config.AUDIO_PIPE or config.AUDIO_CMD)) else None
+if AUDIO is not None:
+    AUDIO.feat_tap = liedkarte.CAP.tap  # Merkmale für die Liedkarte (nur während eines Mitschnitts)
 LIVE = {"live": None, "at": 0.0, "seeks": 0}   # laufendes Lied von AirPlay (airplay.now_playing); seeks zählt Spulen
 SEEK_SEC = 5.0                       # Sprung der Liedposition ab dieser Größe gilt als Spulen
-BEAT = {"stop": None, "info": "aus", "szene": "", "start": None, "lied": None, "b": None, "sync": None}   # laufende Show
+BEAT = {"stop": None, "info": "aus", "szene": "", "start": None, "lied": None, "b": None, "sync": None,
+        "karte": None}   # laufende Show
 WATCH = {"stop": None}               # Titel-Überwachung
 SPOTS = {}                           # aktuelle Zielpunkte für die Vorschau im Raumbild
 SYNC = {"pending": 0}                # Verschiebung der Schlagzählung von Hand (Schläge), wird im Bild übernommen
@@ -130,7 +134,8 @@ def show_loop(prof, t0, stop):
     if AUDIO is not None:        # Ereignisse aus dem vorigen Lied nicht als Anker nehmen
         counter.seen_drop, counter.seen_change = AUDIO.drop_at, AUDIO.change_at
     # Gespeichertes Raster (raster.py): „1“ und Phrase von Anfang an; gemerkt wird regelmäßig, sobald sie feststehen
-    song_key = _theme_key(*BEAT["start"][:2]) if BEAT["start"] else None
+    song_key = _theme_key(*BEAT["start"][:2]) if BEAT["start"] and BEAT["start"][1] else None
+    duration = BEAT["start"][4] if BEAT["start"] else None
 
     def load_raster():
         saved = song_key and raster.get(song_key, bpm)
@@ -148,6 +153,7 @@ def show_loop(prof, t0, stop):
             if BEAT["stop"] is stop:
                 print(f"Kein Ton seit {QUIET_STOP:.0f} s: Show aus, Warte-Animation", flush=True)
                 halt_beat()
+                liedkarte.CAP.finish()         # Lied zu Ende: Mitschnitt auswerten
             return
         if LIVE["seeks"] != seeks:   # gespult: Zählung neu an die Liedposition hängen
             seeks = LIVE["seeks"]
@@ -216,6 +222,11 @@ def show_loop(prof, t0, stop):
                 and (counter.bar_model or counter.bar_manual or counter.bar_saved)):
             saved_at = now
             raster.save(song_key, bpm, b - b_pos, counter.bar_manual)
+            if "karte" in prof and abs(b - b_pos - prof["karte_shift"]) > 0.5:   # „1“ verschoben: Karte mitnehmen
+                use_map(prof, song_key, bpm, b - b_pos)
+        # Liedkarte lernen (Lichtregie 2): Liedposition zu den Merkmalen, die die Analyse gerade abgreift
+        if SETTINGS["liedkarte"] and song_key and pos is not None and audio_mode():
+            liedkarte.CAP.tick(song_key, t_a, pos, bpm, duration)
         if paused and last_b is not None:
             b = last_b
         last_b = b
@@ -356,6 +367,8 @@ def start_beat(title, artist, info, track_id=None, duration=None):
     variant = jsonfile.load(THEMES_FILE).get(key, 0)
     prof = show.profile(f"{key}#{variant}" if variant else key, info, duration, nebel=SETTINGS["nebel"],
                         variant=variant)
+    grid = raster.get(key, prof["bpm"]) if artist else None   # Liedkarte braucht das Raster (Schläge ↔ Sekunden)
+    use_map(prof, key if grid else None, prof["bpm"], grid["shift"] if grid else 0.0)
     stop = threading.Event()
     new_song = not BEAT["start"] or tuple(BEAT["start"][:2]) != (title, artist)
     BEAT["stop"] = stop
@@ -376,10 +389,37 @@ def start_beat(title, artist, info, track_id=None, duration=None):
     threading.Thread(target=show_loop, args=(prof, time.time(), stop), daemon=True).start()
 
 
+def forget_map():
+    """Liedkarte des laufenden Liedes löschen; sie wird beim nächsten vollständigen Abspielen neu gelernt."""
+    if not BEAT["start"] or not BEAT["start"][1]:
+        return False
+    liedkarte.delete(_theme_key(*BEAT["start"][:2]))
+    restart_beat()
+    return True
+
+
+def map_status():
+    """Für die Oberfläche: Abschnitte des laufenden Liedes, laufender Mitschnitt, letzte Auswertung."""
+    secs = BEAT.get("karte")
+    return {"abschnitte": [{k: s[k] for k in ("von", "bis", "name", "gruppe")} for s in secs] if secs else None,
+            "lernt": liedkarte.CAP.status() if SETTINGS["liedkarte"] else None,
+            "letzte": liedkarte.STATE["letzte"], "fehler": liedkarte.STATE["fehler"]}
+
+
 def restart_beat():
     """Baut die Show für den laufenden Titel neu auf (z. B. nach dem Umschalten von Nebel)."""
     if BEAT["stop"] is not None and BEAT["start"]:
         start_beat(*BEAT["start"])
+
+
+def use_map(prof, key, bpm, shift):
+    """Liedkarte in die Show übernehmen (Abschnitte in Schlägen der jetzigen Zählung), oder entfernen."""
+    secs = liedkarte.for_show(key, bpm, shift) if SETTINGS["liedkarte"] and key else None
+    if secs:
+        prof["karte"], prof["karte_shift"] = secs, shift
+    else:
+        prof.pop("karte", None)
+    BEAT["karte"] = secs
 
 
 def halt_beat():
@@ -391,7 +431,7 @@ def halt_beat():
             heads.apply(k, strobe=0)
         laser.off()
     SPOTS.clear()
-    BEAT.update(szene="", lied=None, b=None, sync=None)
+    BEAT.update(szene="", lied=None, b=None, sync=None, karte=None)
 
 
 def stop_all():

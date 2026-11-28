@@ -427,20 +427,30 @@ def look(prof, b, live=None):
     st = {"teil": "Szene", "scene": None, "motiv": False, "scale": 1.0, "tempo": 1.0,
           "dim": None, "rel": None, "farbe": None, "gobo": None, "strobe": False, "var": "",
           "umkehr": None}
+    # Liedkarte (Lichtregie 2, liedkarte.py): Abschnitte aus der Strukturanalyse vom letzten Abspielen
+    karte = prof.get("karte")
+    sec = section_at(karte, b) if karte else None
+    if sec is not None and sec[1]["name"] == "Intro":
+        cur = sec[1]
+        st.update(teil="Intro", scene=INTRO, scale=0.85 + 0.15 * min(1.0, (b - cur["von"]) / max(1, cur["bis"] - cur["von"])))
+        return st
     # Ruhiges Intro nur, wenn das Lied auch ruhig beginnt; setzt die Musik gleich voll ein (Live-Audio), geht
     # die Show sofort los
     full_start = live is not None and not live.get("break") and live.get("level", 0.0) > 0.5
-    if b < PHRASE and not full_start:
+    if sec is None and b < PHRASE and not full_start:
         st.update(teil="Intro", scene=INTRO, scale=0.85 + 0.15 * (b / PHRASE))
         return st
     # Outro: Die Show läuft bis kurz vor Schluss voll weiter. Nur die letzten 2 Takte laufen die Spots zusammen;
     # früher (bis 12 Takte vorher) nur, wenn das Audio zeigt, dass die Musik ausläuft (Break ohne Kick)
     left = total - b if total else None
-    if left is not None and (left < OUTRO_BEATS or (left < OUTRO_LIVE_BEATS and live and live.get("break"))):
-        if left < OUTRO_BEATS:
+    map_outro = sec is not None and sec[1]["name"] == "Outro"
+    if map_outro or (left is not None and (left < OUTRO_BEATS or (left < OUTRO_LIVE_BEATS and live and live.get("break")))):
+        if map_outro and not (left is not None and left < OUTRO_BEATS):
+            left = None
+        if left is not None and left < OUTRO_BEATS:
             scale = 0.6 + 0.4 * max(0.0, left) / OUTRO_BEATS
         else:
-            scale = 0.4 + 0.6 * live.get("level", 1.0)
+            scale = 0.4 + 0.6 * (live or {}).get("level", 1.0)
         st.update(teil="Outro", scene=dict(INTRO, shape="fokus", surface="quer", per=64, rel="gleich",
                                             gobo="offen"),
                   motiv=True, scale=scale)
@@ -457,6 +467,8 @@ def look(prof, b, live=None):
     peaks = prof["stage"] != "ruhig"
     loud = prof["stage"] == "druckvoll"
     luck = random.Random(prof["seed"] * 7919 + ph).random()   # fester Zufall je Phrase
+    if sec is not None:
+        return _look_map(prof, b, st, karte, sec[0], loud, luck)
     if peaks and ph % 4 == 3:                      # Höhepunkt: Refrain-Szene, Zittern, Strobe am Anfang
         st.update(teil="Höhepunkt", scene=prof["refrain"], farbe="split",
                   gobo="zittern3" if loud else "zittern1",
@@ -478,8 +490,12 @@ def look(prof, b, live=None):
                   gobo="zittern1" if scene["gobo"] != "offen" else None,
                   strobe=PHRASE - 2 <= in_ph < PHRASE - 1)   # Blitz kurz vor dem Höhepunkt
         return st
-    # kurzer Blitz in der Phrasenmitte, je nach Phrase
-    if PHRASE / 2 <= in_ph < PHRASE / 2 + 1 and luck < (0.5 if loud else 0.25 if peaks else 0.0):
+    return _variation(prof, st, scene, ph, in_ph, luck, 0.5 if loud else 0.25 if peaks else 0.0)
+
+
+def _variation(prof, st, scene, ph, in_ph, luck, flash):
+    """Szene mit kurzem Blitz in der Phrasenmitte und einer Abwandlung in der zweiten Phrasenhälfte."""
+    if PHRASE / 2 <= in_ph < PHRASE / 2 + 1 and luck < flash:
         st["strobe"] = True
     if in_ph >= PHRASE / 2:                        # Variation in der zweiten Phrasenhälfte
         var = random.Random(prof["seed"] * 1009 + ph).choice(
@@ -496,6 +512,58 @@ def look(prof, b, live=None):
             st["farbe"] = "getrennt"
         st["var"] = "" if var == "keine" else var
     return st
+
+
+PEAK_NAMES = ("Refrain", "Drop")
+
+
+def section_at(karte, b):
+    """(Index, Abschnitt) der Liedkarte beim Schlag b, oder None (vor dem ersten, nach dem letzten)."""
+    for i, s in enumerate(karte):
+        if s["von"] <= b < s["bis"]:
+            return i, s
+    return None
+
+
+def _look_map(prof, b, st, karte, i, loud, luck):
+    """Was läuft, nach der Liedkarte: Refrain = Höhepunkt, Drop, Break, dazwischen Strophe mit Motiv, Aufbau
+    vor dem Höhepunkt und Atempause danach. Szenen hängen an der Gruppe (gleicher Buchstabe = gleiche Szene)."""
+    cur = karte[i]
+    nxt = karte[i + 1] if i + 1 < len(karte) else None
+    prv = karte[i - 1] if i > 0 else None
+    into = b - cur["von"]
+    ph = int(b // PHRASE)
+    in_ph = b % PHRASE
+    g = ord(cur.get("gruppe", "A")[0]) - 65
+    if cur["name"] == "Drop":
+        st.update(teil="Drop", scene=prof["refrain"], farbe="split",
+                  gobo="zittern3" if prof["stage"] != "ruhig" else "zittern1", strobe=into < 1.0)
+        return st
+    if cur["name"] == "Refrain":
+        st.update(teil="Höhepunkt", scene=prof["refrain"], farbe="split",
+                  gobo="zittern3" if loud else "zittern1", strobe=into < (BAR if loud else 1))
+        if in_ph >= PHRASE / 2:
+            st.update(tempo=2.0, var="schneller")
+        return st
+    order = prof["order"]
+    scene = prof["scenes"][order[(2 * g + int(into // PHRASE)) % len(order)]]
+    st["scene"] = scene
+    if cur["name"] == "Break":
+        st.update(teil="Break", dim="atmen", tempo=0.5, scale=0.85)
+        return st
+    if prv is not None and prv["name"] in PEAK_NAMES and into < 2 * BAR:     # Atempause nach dem Höhepunkt
+        st.update(teil="Atempause", dim="atmen", tempo=0.5, scale=0.9)
+        return st
+    left = cur["bis"] - b
+    if nxt is not None and nxt["name"] in PEAK_NAMES and left <= 2 * BAR and cur["bis"] - cur["von"] > 2 * BAR:
+        rise = 1.0 - left / (2 * BAR)                                          # Aufbau vor dem Höhepunkt
+        st.update(teil="Aufbau", scale=0.8 + 0.2 * rise, dim="puls" if rise < 0.5 else "doppel",
+                  gobo="zittern1" if scene["gobo"] != "offen" else None, strobe=1.0 < left <= 2.0)
+        return st
+    if in_ph < BAR or into < BAR:                                             # Motiv am Anfang
+        st.update(teil="Motiv", motiv=True, farbe="accent", strobe=loud and luck < 0.35 and in_ph < 1)
+        return st
+    return _variation(prof, st, scene, ph, in_ph, luck, 0.25 if loud else 0.0)
 
 
 def _color(prof, mode, b, k):

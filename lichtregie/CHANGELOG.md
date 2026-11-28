@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0
+
+- **Liedkarte (Test, Lichtregie 2):** neuer Schalter unter Feinabstimmung, Standard aus. Beim ersten Abspielen hört
+  die Lichtregie das ganze Lied mit (nur Klangmerkmale, kein Ton) und sucht am Liedende Intro, Strophe, Refrain,
+  Drop, Break und Outro: Selbstähnlichkeit der Takte (Klangfarbe, Harmonie), Neuheitskurve und Sprünge der
+  Lautstärke, Grenzen an ganzen Takten, ähnliche Teile als Gruppe (A, B, C …). Ab dem zweiten Abspielen richtet
+  sich die Show danach: Refrain = Höhepunkt, Drop, Break, Aufbau vor und Atempause nach dem Höhepunkt, gleiche
+  Gruppe = gleiche Szene. Ein echter Break oder Drop aus dem Ton gilt weiter sofort. Gelernt wird nur, wenn
+  mindestens 80 % des Liedes liefen und das Taktraster gespeichert ist. Anzeige der Karte als Balken mit dem
+  aktuellen Schlag, „Karte für dieses Lied neu lernen“. Rechnet auf dem Pi in Millisekunden.
+- Am Mac: `dev/liedkarte_datei.py lied.flac` zeigt die Karte für eine Audiodatei (Gegenprobe).
+- shairport-sync: `session_timeout` 60 s (kleinster erlaubter Wert; 20 wurde ersetzt).
+
 ## 0.9.28
 
 - Die Einstellungen aus 0.9.27 standen im falschen Abschnitt und wurden von shairport-sync ignoriert; jetzt in

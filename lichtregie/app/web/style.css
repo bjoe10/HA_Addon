@@ -50,6 +50,10 @@ input[type=range]{width:100%;height:34px;accent-color:var(--accent)}
 .beat i{width:11px;height:11px;border-radius:50%;background:var(--card2);transition:background .08s}
 .beat i.on{background:var(--accent);box-shadow:0 0 10px var(--accent)}
 .beat i.on.eins{background:#fff;box-shadow:0 0 12px #fff}
+.karte{position:relative;display:flex;height:34px;margin-top:12px;border-radius:8px;overflow:hidden;gap:2px}
+.karte span{display:flex;align-items:center;justify-content:center;font-size:11px;color:#0e0e11;font-weight:600;
+ white-space:nowrap;overflow:hidden;min-width:0}
+#kartecur{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px #000;left:0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .chip{font-size:13px;background:var(--card2);border-radius:20px;padding:5px 10px;color:#d0d0d8;display:flex;
  align-items:center;gap:6px}
