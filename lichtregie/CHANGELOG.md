@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.27
+
+- **AirPlay-Empfänger lässt sich übernehmen:** Beim Wechsel zwischen zwei Sync-Gruppen in Music Assistant (HomePod →
+  Phantom), in denen beide die Lichtregie stecken, und nach einem Neustart von Music Assistant blieb die alte
+  Verbindung am Empfänger hängen: Die neue bekam Titel, aber keinen Ton, und die Party ging nicht wieder an. Jetzt
+  übernimmt eine neue Verbindung den Empfänger sofort (`allow_session_interruption`), und eine Verbindung ohne
+  Daten gilt nach 20 s als beendet (bisher 120 s).
+
 ## 0.9.26
 
 - **Taktraster je Lied gespeichert:** Sobald die „1“ eines Liedes feststeht (Beat This oder von Hand) und der Takt aus

@@ -49,6 +49,10 @@ general = {
   udp_port_base = 6101;
   ignore_volume_control = "yes";
   interpolation = "basic";
+  # Neue Verbindung übernimmt den Empfänger: Wechselt Music Assistant die Sync-Gruppe (HomePod → Phantom) oder startet
+  # es neu, hielt die alte, tote Sitzung den Empfänger fest; die neue bekam Titel, aber keinen Ton (28.11.2026)
+  allow_session_interruption = "yes";
+  session_timeout = 20;
 };
 stdout = {
   output_format = "S16_LE";
