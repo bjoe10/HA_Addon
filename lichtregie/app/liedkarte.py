@@ -273,16 +273,59 @@ def build(cap):
     first, bars, full = bar_features(feats, pos, bpm, shift)
     if len(bars) < 16:
         return None, f"zu kurz ({len(bars)} Takte)"
-    sections = segment(bars, first)
+    sections = segment(bars, first, kick_bars(feats, pos, bpm, shift, first, len(bars)))
     for sec in sections:
         sec["von_s"] = round(max(0.0, (sec["von"] - shift) * 60.0 / bpm), 2)
         sec["bis_s"] = round((sec["bis"] - shift) * 60.0 / bpm, 2)
+        if "aufbau" in sec:
+            sec["aufbau_s"] = round((sec.pop("aufbau") - shift) * 60.0 / bpm, 2)
     return {"bpm": bpm, "shift": shift, "abschnitte": sections, "takte": len(bars), "abdeckung": round(cover, 2),
             "erstellt": time.strftime("%Y-%m-%d %H:%M"), "rechenzeit": round(time.time() - t0, 2)}, None
 
 
-def segment(bars, first):
-    """Abschnitte aus den Takt-Merkmalen: Grenzen, Gruppen, Namen. Schläge im Raster (Takt × 4)."""
+def kick_bars(feats, pos, bpm, shift, first, n):
+    """Kicks je Schlag in jedem Takt (0 … 1): Spitzen im Anstieg des Basses (Merkmalsbilder, 46 ms), mindestens
+    0,4 Schläge auseinander, Schwelle gemessen am Lied. Gezählt, nicht an den Schlag gebunden: Liegt das Raster
+    einen Bruchteil daneben, zählt es trotzdem. Durchgehende Kicks (Four-on-the-floor) ≈ 1, keine ≈ 0."""
+    ok = ~np.isnan(pos)
+    t, b = pos[ok], np.log(feats[ok, -1] + 1e-6)
+    if len(t) < 10:
+        return np.zeros(n)
+    order = np.argsort(t)
+    t, b = t[order], b[order]
+    rise = np.maximum(0.0, np.diff(b, prepend=b[0]))
+    ref = float(np.percentile(rise, 99))
+    if ref <= 0:
+        return np.zeros(n)
+    beat = 60.0 / bpm
+    hits, last = [], -1e9
+    for k in range(1, len(rise) - 1):
+        if rise[k] > 0.3 * ref and rise[k] >= rise[k - 1] and rise[k] >= rise[k + 1] and t[k] - last > 0.4 * beat:
+            hits.append(t[k])
+            last = t[k]
+    bars = np.floor(((np.array(hits) / beat) + shift) / 4).astype(int) - first
+    counts = np.bincount(bars[(bars >= 0) & (bars < n)], minlength=n)
+    return np.minimum(1.0, counts / 4.0)
+
+
+def build_up(e, a, b):
+    """Takt, ab dem die Lautstärke bis zum Ende des Abschnitts [a, b) gleichmäßig steigt (mindestens 4 Takte,
+    Anstieg ≥ 0,15, deutlich eine Gerade), oder None. Der früheste solche Takt gewinnt: langer Aufbau."""
+    for st in range(a, b - 3):
+        y = e[st:b]
+        x = np.arange(len(y))
+        if np.std(y) < 1e-6:
+            continue
+        slope = np.polyfit(x, y, 1)[0]
+        r = float(np.corrcoef(x, y)[0, 1])
+        if slope * (len(y) - 1) >= 0.15 and r >= 0.75:
+            return st
+    return None
+
+
+def segment(bars, first, kicks=None):
+    """Abschnitte aus den Takt-Merkmalen: Grenzen, Gruppen, Namen, Aufbau vor dem Höhepunkt, Kick-Dichte.
+    Schläge im Raster (Takt × 4)."""
     n = len(bars)
     s = similarity(bars)
     level = bars[:, -2]
@@ -315,6 +358,15 @@ def segment(bars, first):
             continue
         out.append({"von": (first + a) * 4, "bis": (first + b) * 4, "name": nm, "gruppe": chr(65 + g),
                     "energie": round(en, 2)})
+    for i, sec in enumerate(out):
+        a, b = sec["von"] // 4 - first, sec["bis"] // 4 - first
+        if kicks is not None:
+            sec["kicks"] = round(float(np.mean(kicks[a:b])), 2)
+        # Aufbau: steigt die Lautstärke vor einem Höhepunkt bis zu seinem Anfang, steigert sich die Show mit
+        if i + 1 < len(out) and out[i + 1]["name"] in ("Refrain", "Drop") and sec["name"] in ("Break", "Strophe"):
+            st = build_up(e, a, b)
+            if st is not None:
+                sec["aufbau"] = (first + st) * 4
     return out
 
 
@@ -411,8 +463,10 @@ def for_show(key, bpm, shift):
     if not k or not bpm or abs(k["bpm"] / bpm - 1.0) > raster.SAME_TEMPO:
         return None
     out = []
+    bar = lambda sec: round((sec * bpm / 60.0 + shift) / 4) * 4      # noqa: E731
     for s in k["abschnitte"]:
-        von = round((s["von_s"] * bpm / 60.0 + shift) / 4) * 4
-        bis = round((s["bis_s"] * bpm / 60.0 + shift) / 4) * 4
-        out.append(dict(s, von=von, bis=bis))
+        sec = dict(s, von=bar(s["von_s"]), bis=bar(s["bis_s"]))
+        if "aufbau_s" in s:
+            sec["aufbau"] = bar(s["aufbau_s"])
+        out.append(sec)
     return out

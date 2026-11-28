@@ -399,6 +399,10 @@ def profile(track_id, info, duration=None, nebel=False, variant=0):
     prof["lamp_beats"] = 64 if lrng.random() < (0.7 if stage == "ruhig" else 0.35) else 32
     # Laser-Rolle je Lied: passt nicht zu jedem Lied und soll nicht dauernd laufen
     prof["laser_role"] = lrng.choices(list(L_ROLES), weights=[w[stage] for w in L_ROLES.values()])[0]
+    # Zweite Szene für lange Höhepunkte: Refrain und Drop wechseln je Phrase zwischen beiden (eigener Zufall)
+    rrng = random.Random(seed ^ 0x2B7)
+    surf = rrng.choice([x for x in ("boden", "wand", "quer") if x != prof["refrain"]["surface"]])
+    prof["refrain2"] = make_scene(rrng, "druckvoll" if stage != "ruhig" else "ruhig", surf, nebel)
     return prof
 
 
@@ -409,6 +413,7 @@ def describe(prof):
             f"Laser {L_ROLE_NAMES[prof.get('laser_role', 'voll')]}")
 
 
+FOCUS = (2.5, 0.0, 1.9)   # Sammelpunkt über dem TV, dort steht auch der Laser
 INTRO = {"shape": "kreis", "surface": "decke", "cu": 2.5, "cv": 3.0, "su": 0.5, "sv": 0.5, "ph": 0.0,
          "per": 32, "rel": "gegenlaeufig", "dim": "atmen", "farbe": "base", "gobo": "signatur"}
 
@@ -426,7 +431,8 @@ def look(prof, b, live=None):
     in_ph = b % PHRASE
     st = {"teil": "Szene", "scene": None, "motiv": False, "scale": 1.0, "tempo": 1.0,
           "dim": None, "rel": None, "farbe": None, "gobo": None, "strobe": False, "var": "",
-          "umkehr": None}
+          "umkehr": None, "sammeln": 0.0, "faecher": None, "blackout": False, "wechsel": False, "left": None,
+          "g": None}
     # Liedkarte (Lichtregie 2, liedkarte.py): Abschnitte aus der Strukturanalyse vom letzten Abspielen
     karte = prof.get("karte")
     sec = section_at(karte, b) if karte else None
@@ -460,7 +466,8 @@ def look(prof, b, live=None):
                   gobo="zittern3" if prof["stage"] != "ruhig" else "zittern1",
                   strobe=live.get("drop_beats", 99.0) < 1.0)
         return st
-    if live and live.get("break"):                 # echter Break: ruhig, langsamer, atmen
+    # echter Break: ruhig, langsamer, atmen. Sagt die Karte schon Break (vielleicht mit Aufbau), gilt die Karte
+    if live and live.get("break") and not (sec is not None and sec[1]["name"] == "Break"):
         st.update(teil="Break", scene=prof["scenes"][prof["order"][(ph - 1) % len(prof["order"])]],
                   dim="atmen", tempo=0.5, scale=0.85)
         return st
@@ -472,7 +479,7 @@ def look(prof, b, live=None):
     if peaks and ph % 4 == 3:                      # Höhepunkt: Refrain-Szene, Zittern, Strobe am Anfang
         st.update(teil="Höhepunkt", scene=prof["refrain"], farbe="split",
                   gobo="zittern3" if loud else "zittern1",
-                  strobe=in_ph < (BAR if loud else 1))
+                  strobe=in_ph < (BAR if loud else 1), faecher=in_ph / BAR if in_ph < BAR else None)
         if in_ph >= PHRASE / 2:
             st.update(tempo=2.0, var="schneller")
         return st
@@ -488,7 +495,8 @@ def look(prof, b, live=None):
         rise = (in_ph - (PHRASE - 2 * BAR)) / (2 * BAR)
         st.update(teil="Aufbau", scale=0.8 + 0.2 * rise, dim="puls" if rise < 0.5 else "doppel",
                   gobo="zittern1" if scene["gobo"] != "offen" else None,
-                  strobe=PHRASE - 2 <= in_ph < PHRASE - 1)   # Blitz kurz vor dem Höhepunkt
+                  strobe=PHRASE - 2 <= in_ph < PHRASE - 1,   # Blitz kurz vor dem Höhepunkt
+                  sammeln=0.5 * rise, left=PHRASE - in_ph)
         return st
     return _variation(prof, st, scene, ph, in_ph, luck, 0.5 if loud else 0.25 if peaks else 0.0)
 
@@ -535,19 +543,35 @@ def _look_map(prof, b, st, karte, i, loud, luck):
     ph = int(b // PHRASE)
     in_ph = b % PHRASE
     g = ord(cur.get("gruppe", "A")[0]) - 65
-    if cur["name"] == "Drop":
-        st.update(teil="Drop", scene=prof["refrain"], farbe="split",
-                  gobo="zittern3" if prof["stage"] != "ruhig" else "zittern1", strobe=into < 1.0)
-        return st
-    if cur["name"] == "Refrain":
-        st.update(teil="Höhepunkt", scene=prof["refrain"], farbe="split",
-                  gobo="zittern3" if loud else "zittern1", strobe=into < (BAR if loud else 1))
-        if in_ph >= PHRASE / 2:
+    st["g"] = g
+    if cur["name"] in PEAK_NAMES:
+        # Lange Höhepunkte: je Phrase abwechselnd zwei Szenen; jede dritte Phrase Wechselspiel Köpfe ↔ Laser.
+        # Erster Takt: die Spots fächern aus der Mitte auf
+        n_ph = int(into // PHRASE)
+        st.update(scene=prof["refrain"] if n_ph % 2 == 0 else prof.get("refrain2", prof["refrain"]),
+                  farbe="split", wechsel=n_ph % 3 == 2, faecher=into / BAR if into < BAR else None)
+        if cur["name"] == "Drop":
+            st.update(teil="Drop", gobo="zittern3" if prof["stage"] != "ruhig" else "zittern1", strobe=into < 1.0)
+            return st
+        st.update(teil="Höhepunkt", gobo="zittern3" if loud else "zittern1", strobe=into < (BAR if loud else 1))
+        if (into % PHRASE) >= PHRASE / 2:
             st.update(tempo=2.0, var="schneller")
         return st
     order = prof["order"]
     scene = prof["scenes"][order[(2 * g + int(into // PHRASE)) % len(order)]]
     st["scene"] = scene
+    up = cur.get("aufbau")
+    if up is not None and b >= up and cur["bis"] - up >= BAR:
+        # Aufbau aus der Karte (Lautstärke steigt bis zum Höhepunkt): schneller, größer, Puls wird zum Doppelpuls,
+        # Blitz auf dem letzten Schlag vor dem Höhepunkt
+        rise = min(1.0, (b - up) / (cur["bis"] - up))
+        left = cur["bis"] - b
+        # Spots sammeln sich über dem TV, letzter halber Schlag dunkel: der Drop schlägt ein
+        st.update(teil="Aufbau", scale=0.7 + 0.3 * rise, tempo=0.5 + 1.5 * rise,
+                  dim="atmen" if rise < 0.3 else "puls" if rise < 0.7 else "doppel",
+                  gobo="zittern1" if rise >= 0.5 and scene["gobo"] != "offen" else None,
+                  strobe=0.5 < left <= 1.5, sammeln=rise, left=left, blackout=left <= 0.5)
+        return st
     if cur["name"] == "Break":
         st.update(teil="Break", dim="atmen", tempo=0.5, scale=0.85)
         return st
@@ -558,10 +582,15 @@ def _look_map(prof, b, st, karte, i, loud, luck):
     if nxt is not None and nxt["name"] in PEAK_NAMES and left <= 2 * BAR and cur["bis"] - cur["von"] > 2 * BAR:
         rise = 1.0 - left / (2 * BAR)                                          # Aufbau vor dem Höhepunkt
         st.update(teil="Aufbau", scale=0.8 + 0.2 * rise, dim="puls" if rise < 0.5 else "doppel",
-                  gobo="zittern1" if scene["gobo"] != "offen" else None, strobe=1.0 < left <= 2.0)
+                  gobo="zittern1" if scene["gobo"] != "offen" else None, strobe=1.0 < left <= 2.0,
+                  sammeln=0.6 * rise, left=left)
         return st
+    calm = cur.get("kicks", 1.0) < 0.4             # Strophe ohne durchgehende Kicks: ruhiger bewegen
     if in_ph < BAR or into < BAR:                                             # Motiv am Anfang
-        st.update(teil="Motiv", motiv=True, farbe="accent", strobe=loud and luck < 0.35 and in_ph < 1)
+        st.update(teil="Motiv", motiv=True, farbe="accent", strobe=loud and not calm and luck < 0.35 and in_ph < 1)
+        return st
+    if calm:
+        st.update(tempo=0.5, dim="atmen")
         return st
     return _variation(prof, st, scene, ph, in_ph, luck, 0.25 if loud else 0.0)
 
@@ -644,6 +673,13 @@ def frame(prof, b, b_move=None, strobe_on=True, tempo=1.0, live=None, locked=Fal
         targets = {1: prof["motif"], 2: prof["motif"]}
     else:
         targets = relate(st["rel"] or scene["rel"], fn, b_move, per, cycle_of(scene, per))
+    # Zusammenspiel: im Aufbau sammeln sich die Spots über dem TV (wo der Laser zählt), am Anfang eines
+    # Höhepunkts fächern sie von dort auf
+    pull = st["sammeln"] * 0.85
+    if st["faecher"] is not None:
+        pull = max(pull, 1.0 - st["faecher"])
+    if pull > 0:
+        targets = {k: tuple(p + pull * (f - p) for p, f in zip(targets[k], FOCUS)) for k in targets}
     pattern = st["dim"] or scene["dim"]
     strobe = st["strobe"]
     if locked:
@@ -661,12 +697,14 @@ def frame(prof, b, b_move=None, strobe_on=True, tempo=1.0, live=None, locked=Fal
     out = {}
     for k in (1, 2):
         farbe, gobo = wheels[k]
-        level = 0.0 if dark else dimmer(pattern, b, k, deep=locked) * st["scale"]
+        level = 0.0 if dark or st["blackout"] else dimmer(pattern, b, k, deep=locked) * st["scale"]
+        if st["wechsel"] and int(b // BAR) % 2 == 1:
+            level *= 0.3                   # Wechselspiel: in diesem Takt hat der Laser die Bühne
         if farbe != 0 and level > 0:   # Farbfilter schlucken Licht: Absenkungen bei Farbe abschwächen
             level = 1.0 - (1.0 - level) * (0.9 if locked else 0.7)
         hell = 0 if level <= 0 else int(MIN_DIM + (255 - MIN_DIM) * min(1.0, level))
         out[k] = {"ziel": targets[k], "hell": hell, "farbe": farbe, "gobo": gobo,
-                  "strobe": STROBE if (strobe and strobe_on and not dark) else 0}
+                  "strobe": STROBE if (strobe and strobe_on and not dark and not st["blackout"]) else 0}
     info = (f"{st['teil']}: {scene_name(scene)} · {st['rel'] or scene['rel']} · {pattern}"
             + (f" · {st['var']}" if st["var"] else ""))
     k = kugel.get("kopf") if kugel else None
@@ -863,28 +901,37 @@ def laser_frame(prof, b, live=None, locked=False):
     Schutzgrenzen ab. Alle anderen Werte sind DMX-Werte in den gemessenen Bereichen."""
     st = look(prof, b, live)
     teil = st["teil"]
-    if not laser_on(prof, teil, b):
+    # Blackout vor dem Drop; im Wechselspiel gehört jeder zweite Takt den Köpfen
+    if (not laser_on(prof, teil, b) or st["blackout"]
+            or (st["wechsel"] and int(b // BAR) % 2 == 0)):
         return {"mode": 0, "pos": (0.0, 0.0), "teil": teil}
     lt = prof["laser"]
     ph = int(b // PHRASE)
     in_ph = b % PHRASE
-    ls = lt["scenes"][prof["order"][(ph - 1) % len(prof["order"])] % len(lt["scenes"])]
+    if st["g"] is not None:                        # Liedkarte: gleiche Gruppe, gleiches Laserbild
+        ls = lt["scenes"][st["g"] % len(lt["scenes"])]
+    else:
+        ls = lt["scenes"][prof["order"][(ph - 1) % len(prof["order"])] % len(lt["scenes"])]
     if teil == "Intro":
         ls = {"shape": "haupt", "rot": "langsam", "flip": "aus", "pos": "mitte", "size": 40, "dots": "normal"}
     elif teil == "Outro":
         ls = {"shape": "haupt", "rot": "langsam", "flip": "aus", "pos": "mitte", "size": 50, "dots": "gestrichelt"}
-    elif teil == "Break":
-        ls = dict(ls, rot="langsam", flip="aus", pos="mitte", size=42, dots="gestrichelt")
+    elif teil == "Break":                          # eine Linie wandert langsam hoch und runter (Fläche im Nebel)
+        ls = dict(ls, shape="neben", rot="aufrecht", flip="aus", pos="welle", size=20, dots="gestrichelt")
     elif teil in ("Drop", "Höhepunkt"):
         ls = dict(ls, shape="haupt", rot="schlag" if prof["stage"] == "druckvoll" else "takt",
                   flip="h", pos="sprung", size=10, dots="normal")
     shape = lt[ls["shape"]]
     if teil == "Motiv" and ph % 2 == 1:
         shape = lt["gag"]                          # jede zweite Phrase beginnt mit dem Gag-Symbol
+    if teil in ("Drop", "Höhepunkt"):              # Form wechselt mit dem Takt: Haupt, Haupt, Neben, Gag
+        shape = lt[("haupt", "haupt", "neben", "haupt", "haupt", "neben", "haupt", "gag")[int(b // BAR) % 8]]
     rot_mode = ls["rot"]
     pos_mode = ls["pos"]
-    if teil == "Aufbau" and in_ph >= PHRASE - 3:   # Countdown 3, 2, 1 vor dem Höhepunkt
-        shape = L_COUNTDOWN[min(2, int(in_ph - (PHRASE - 3)))]
+    left = st["left"] if st["left"] is not None else PHRASE - in_ph
+    countdown = teil == "Aufbau" and 0.5 < left <= 3.5
+    if countdown:                                  # Countdown 3, 2, 1 genau vor dem Höhepunkt
+        shape = L_COUNTDOWN[min(2, max(0, 3 - math.ceil(left - 0.5)))]
         rot_mode, pos_mode = "aufrecht", "mitte"
     # Farbe aus dem Liedthema, Mischfarbe auf Höhepunkt und Drop
     if teil in ("Höhepunkt", "Drop"):
@@ -893,6 +940,8 @@ def laser_frame(prof, b, live=None, locked=False):
         color = L_COLOR.get(_color(prof, st["farbe"] or st["scene"]["farbe"], b, 1), 0)
     # Drehung (eigener Winkel, 0–125 = eine Runde)
     turns = {"aufrecht": 0.0, "langsam": b / 8, "takt": b / 4, "schlag": b if locked else b / 2}
+    if teil == "Aufbau" and st["sammeln"] > 0 and not countdown:   # Aufbau: dreht immer schneller
+        rot_mode, turns["aufbau"] = "aufbau", b * (0.125 + 0.4 * st["sammeln"]) * (1 + st["sammeln"])
     if rot_mode == "wackeln":
         rot = L_UP + 12 * math.sin(2 * math.pi * b / 2)
     else:
@@ -910,10 +959,16 @@ def laser_frame(prof, b, live=None, locked=False):
         size = base * (1.0 - depth * max(0.0, 1.0 - frac * 2.5))
     else:
         size = base + 6 * math.sin(2 * math.pi * b / 8)
+    if teil == "Aufbau" and st["sammeln"] > 0 and not countdown:   # zieht sich zusammen (62 = klein)
+        size = base + (L_SIZE_MAX - base) * 0.8 * st["sammeln"]
+    if st["faecher"] is not None:                  # Höhepunkt beginnt: Laser springt groß auf
+        size = 0
     size = int(max(0, min(L_SIZE_MAX, round(size))))
     # Position
     if pos_mode == "acht":
         x, y = 0.8 * math.sin(2 * math.pi * b / 16), 0.6 * math.sin(4 * math.pi * b / 16)
+    elif pos_mode == "welle":
+        x, y = 0.0, 0.8 * math.sin(2 * math.pi * b / 16)
     elif pos_mode == "sprung":
         x, y = [(-0.7, -0.5), (0.7, -0.5), (0.7, 0.5), (-0.7, 0.5)][int(b // BAR) % 4]
     else:

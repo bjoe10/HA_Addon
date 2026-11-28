@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.0
+
+- **Liedkarte erkennt Aufbau und Kicks:** Steigt die Lautstärke in einem Break oder einer Strophe bis zum Höhepunkt
+  an, steigert sich die Show mit: immer schneller und größer, Atmen → Puls → Doppelpuls, Blitz auf dem letzten
+  Schlag vor dem Drop. Ein echter Break aus dem Ton überdeckt den Aufbau der Karte nicht mehr. Je Abschnitt wird
+  gezählt, wie viele Schläge einen Kick haben; Strophen ohne durchgehende Kicks laufen ruhiger. In der Anzeige
+  der Karte erscheint der Aufbau als Verlauf zum Rot des Drops.
+- Gegenprobe an 5 Liedern (`dev/liedkarte_datei.py`): Drops ≈ 1,0 Kicks je Schlag, Breaks 0,03–0,4.
+- **Mehr Zusammenspiel und Abwechslung:**
+  - Aufbau: Die Spots sammeln sich über dem TV, der Laser zieht sich zusammen und dreht immer schneller, dann
+    Countdown 3‑2‑1 und ein halber Schlag Blackout. Beim Drop fächern die Spots aus der Mitte auf und der Laser
+    springt groß auf.
+  - Lange Höhepunkte wechseln je Phrase zwischen zwei Szenen; in jeder dritten Phrase spielen Köpfe und Laser
+    taktweise im Wechsel. Im Höhepunkt wechselt die Laserform mit dem Takt.
+  - Break: Eine Laserlinie wandert langsam hoch und runter.
+  - Mit Liedkarte: gleiche Gruppe (A, B …), gleiches Laserbild – der zweite Refrain sieht aus wie der erste.
+- Laser-Countdown sitzt mit Liedkarte genau vor dem Drop (bisher an den letzten Schlägen der Phrase).
+
 ## 0.10.0
 
 - **Liedkarte (Test, Lichtregie 2):** neuer Schalter unter Feinabstimmung, Standard aus. Beim ersten Abspielen hört

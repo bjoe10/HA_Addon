@@ -401,7 +401,7 @@ def forget_map():
 def map_status():
     """Für die Oberfläche: Abschnitte des laufenden Liedes, laufender Mitschnitt, letzte Auswertung."""
     secs = BEAT.get("karte")
-    return {"abschnitte": [{k: s[k] for k in ("von", "bis", "name", "gruppe")} for s in secs] if secs else None,
+    return {"abschnitte": [{k: s[k] for k in ("von", "bis", "name", "gruppe", "aufbau", "kicks") if k in s} for s in secs] if secs else None,
             "lernt": liedkarte.CAP.status() if SETTINGS["liedkarte"] else None,
             "letzte": liedkarte.STATE["letzte"], "fehler": liedkarte.STATE["fehler"]}
 

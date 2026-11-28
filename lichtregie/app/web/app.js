@@ -217,8 +217,17 @@ function showMap(k, l) {
     const key = JSON.stringify(secs);
     if ($('karte').dataset.key !== key) {
       $('karte').dataset.key = key;
-      $('karte').innerHTML = secs.map(s => `<span style="flex:${s.bis - s.von};background:${TEILFARBE[s.name] || '#888'}"`
-        + ` title="${esc(s.name)} ${esc(s.gruppe)}: Takt ${s.von / 4 + 1}–${s.bis / 4}">${esc(s.name)} ${esc(s.gruppe)}</span>`).join('')
+      // Aufbau: Verlauf von der Farbe des Teils zum Rot des Drops, ab dem Takt, an dem er beginnt
+      const bg = s => {
+        const c = TEILFARBE[s.name] || '#888';
+        if (s.aufbau == null) return c;
+        const p = Math.round((s.aufbau - s.von) / (s.bis - s.von) * 100);
+        return `linear-gradient(90deg,${c} ${p}%,${TEILFARBE.Drop} 100%)`;
+      };
+      $('karte').innerHTML = secs.map(s => `<span style="flex:${s.bis - s.von};background:${bg(s)}"`
+        + ` title="${esc(s.name)} ${esc(s.gruppe)}: Takt ${s.von / 4 + 1}–${s.bis / 4}`
+        + (s.aufbau != null ? `, Aufbau ab Takt ${s.aufbau / 4 + 1}` : '')
+        + (s.kicks != null ? `, Kicks ${Math.round(s.kicks * 100)} %` : '') + `">${esc(s.name)} ${esc(s.gruppe)}</span>`).join('')
         + '<div id="kartecur"></div>';
     }
     mapSpan = {von: secs[0].von, bis: secs[secs.length - 1].bis};

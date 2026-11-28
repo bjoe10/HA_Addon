@@ -70,7 +70,8 @@ def card(path):
     for s in karte["abschnitte"]:
         a, b = s["von_s"], s["bis_s"]
         print(f"  {int(a // 60)}:{a % 60:04.1f}–{int(b // 60)}:{b % 60:04.1f}  {s['name']:8s} {s['gruppe']}"
-              f"  Energie {s['energie']:.2f}  ({(s['bis'] - s['von']) // 4} Takte)")
+              f"  Energie {s['energie']:.2f}  Kicks {s.get('kicks', 0):.2f}  ({(s['bis'] - s['von']) // 4} Takte)"
+              + (f"  Aufbau ab {int(s['aufbau_s'] // 60)}:{s['aufbau_s'] % 60:04.1f}" if "aufbau_s" in s else ""))
     print(f"  Auswertung {karte['rechenzeit']} s")
 
 

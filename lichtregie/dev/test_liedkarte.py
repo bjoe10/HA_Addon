@@ -20,8 +20,12 @@ LOOK = {"Intro": (0, 0.3, 0.3), "Strophe": (1, 0.6, 0.8), "Refrain": (2, 1.0, 1.
         "Outro": (0, 0.3, 0.4)}   # (Klang, Pegel, Bass)
 
 
-def song(seed=1, noise=0.15):
-    """Merkmalsbilder je 46 ms für das Lied aus PLAN: Klangfarbe und Tonart je Teil, Pegel, Bass, Rauschen."""
+KICKS = ("Strophe", "Refrain")                # Teile mit Kick auf jedem Schlag
+
+
+def song(seed=1, noise=0.15, ramp=False):
+    """Merkmalsbilder je 46 ms für das Lied aus PLAN: Klangfarbe und Tonart je Teil, Pegel, Bass mit Kick auf jedem
+    Schlag (Strophe, Refrain), Rauschen. ramp: Pegel im Break steigt bis zum Drop (Aufbau)."""
     rng = np.random.default_rng(seed)
     timbres = rng.uniform(0.2, 2.0, (4, liedkarte.MEL.shape[0]))
     chords = rng.uniform(0.05, 1.0, (4, 12))
@@ -29,10 +33,14 @@ def song(seed=1, noise=0.15):
     rows = []
     for name, bars in PLAN:
         k, lev, bass = LOOK[name]
-        for _ in range(int(round(bars * frames_per_bar))):
-            mel = timbres[k] * lev * np.exp(rng.normal(0, noise, timbres.shape[1]))
+        frames = int(round(bars * frames_per_bar))
+        for f in range(frames):
+            lv = lev * (0.5 + 1.3 * f / frames) if ramp and name == "Break" else lev
+            beat_phase = (f * liedkarte.FRAME_SEC * BPM / 60.0) % 1.0
+            bs = bass * (1.6 if beat_phase < 0.1 else 0.5) if name in KICKS else bass
+            mel = timbres[k] * lv * np.exp(rng.normal(0, noise, timbres.shape[1]))
             ch = chords[k] * np.exp(rng.normal(0, noise, 12))
-            rows.append(np.concatenate([mel, ch, [lev * (1 + rng.normal(0, 0.05)), bass * (1 + rng.normal(0, 0.05))]]))
+            rows.append(np.concatenate([mel, ch, [lv * (1 + rng.normal(0, 0.05)), bs * (1 + rng.normal(0, 0.05))]]))
     return np.array(rows, dtype=np.float32)
 
 
@@ -66,6 +74,13 @@ def test_structure():
     g = {s["von"] // 4: s["gruppe"] for s in karte["abschnitte"]}
     assert g[24] == g[48] and g[24] != g[8], g          # beide Refrains gleiche Gruppe, Strophe anders
     assert karte["rechenzeit"] < 2.0
+    kicks = {s["name"]: s["kicks"] for s in karte["abschnitte"]}
+    assert kicks["Refrain"] > 0.8 and kicks["Strophe"] > 0.8 and kicks["Break"] < 0.3, kicks
+    assert not any("aufbau_s" in s for s in karte["abschnitte"])
+    # Aufbau: Pegel im Break steigt bis zum Drop
+    karte, _ = liedkarte.build(capture(song(ramp=True)))
+    brk = [s for s in karte["abschnitte"] if s["name"] == "Break"]
+    assert len(brk) == 1 and "aufbau_s" in brk[0] and brk[0]["aufbau_s"] < brk[0]["bis_s"] - 4 * 4 * 60 / BPM, brk
     print("Struktur:", " · ".join(f"{n} {a}–{e}" for n, a, e in got))
 
 
@@ -97,6 +112,8 @@ def test_show_uses_map():
     assert liedkarte.for_show("A|Lied", BPM * 1.05, 0.0) is None        # anderes Tempo: Karte gilt nicht
     assert liedkarte.for_show("A|Lied", BPM, 4.0)[2]["von"] == 100      # „1“ um einen Takt verschoben
     prof = show.profile("A|Lied", {"bpm": BPM, "energy": 0.8}, duration=80 * 4 * 60 / BPM)
+    prof["karte"] = [dict(s, kicks=0.1) if s["name"] == "Strophe" else s for s in secs]   # Strophe ohne Kicks
+    assert show.look(prof, 32 + 8)["tempo"] == 0.5 and show.look(prof, 32 + 8)["dim"] == "atmen"
     prof["karte"] = secs
     teil = lambda b, live=None: show.look(prof, b, live)["teil"]       # noqa: E731
     assert teil(10) == "Intro"
@@ -105,6 +122,31 @@ def test_show_uses_map():
     assert teil(96 - 6) == "Aufbau"                      # 2 Takte vor dem Refrain
     assert teil(96) == "Höhepunkt" and teil(150) == "Höhepunkt"
     assert teil(160 + 2) == "Break"
+    assert teil(160 + 2, {"level": 0.2, "break": True}) == "Break"
+    secs_up = [dict(s, aufbau=168) if s["name"] == "Break" else s for s in secs]   # Aufbau ab Takt 42
+    prof["karte"] = secs_up
+    assert teil(164) == "Break" and teil(170) == "Aufbau" and teil(170, {"level": 0.3, "break": True}) == "Aufbau"
+    st_early, st_late = show.look(prof, 169), show.look(prof, 190)
+    assert st_early["tempo"] < st_late["tempo"] and st_late["dim"] == "doppel" and show.look(prof, 190.75)["strobe"]
+    # Zusammenspiel: Spots sammeln sich über dem TV, Laser zählt 3-2-1, letzter halber Schlag dunkel
+    near = lambda b: max(abs(a - f) for a, f in zip(show.frame(prof, b, b)[0][1]["ziel"], show.FOCUS))  # noqa: E731
+    assert near(190) < near(170)
+    prof["laser_role"] = "voll"
+    cd = [show.laser_frame(prof, b, None, True)["shape"] for b in (189.0, 190.0, 191.0)]
+    assert cd == show.L_COUNTDOWN, cd
+    assert show.look(prof, 191.6)["blackout"] and show.laser_frame(prof, 191.6)["mode"] == 0
+    assert show.frame(prof, 191.6, 191.6)[0][1]["hell"] == 0
+    # Drop: Fächer aus der Mitte im ersten Takt, Laser groß
+    assert near(192.1) < near(195.5) and show.laser_frame(prof, 192.5, None, True)["size"] == 0
+    prof["karte"] = secs
+    # langer Refrain (Takt 24–40 = 2 Phrasen): zweite Phrase andere Szene; dritte Phrase Wechselspiel
+    assert show.look(prof, 100)["scene"] is prof["refrain"] and show.look(prof, 130)["scene"] is prof["refrain2"]
+    long = [dict(s, bis=96 + 3 * 32) if s["von"] == 96 else s for s in secs if s["von"] <= 96]
+    prof["karte"] = long
+    assert show.look(prof, 96 + 64 + 1)["wechsel"]
+    on = {int(b // 4) % 2: show.laser_frame(prof, b, None, True)["mode"] for b in (161.0, 165.0)}
+    assert on[0] == 0 and on[1] != 0, on
+    prof["karte"] = secs
     assert teil(192) == "Drop"
     assert teil(256 + 2) == "Atempause"                  # nach dem Refrain
     assert teil(290) == "Outro"
