@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.28
+
+- Die Einstellungen aus 0.9.27 standen im falschen Abschnitt und wurden von shairport-sync ignoriert; jetzt in
+  `sessioncontrol`.
+
 ## 0.9.27
 
 - **AirPlay-Empfänger lässt sich übernehmen:** Beim Wechsel zwischen zwei Sync-Gruppen in Music Assistant (HomePod →
