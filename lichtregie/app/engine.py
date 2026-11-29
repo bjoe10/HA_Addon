@@ -239,7 +239,8 @@ def show_loop(prof, t0, stop):
             use_map(prof, song_key, bpm, b - b_pos)
         # Liedkarte lernen (Lichtregie 2): Liedposition zu den Merkmalen, die die Analyse gerade abgreift
         if SETTINGS["liedkarte"] and song_key and pos is not None and audio_mode():
-            liedkarte.CAP.tick(song_key, t_a, pos, bpm, duration)
+            if BEAT["stop"] is stop:           # nicht mehr, wenn schon die Show des nächsten Liedes läuft
+                liedkarte.CAP.tick(song_key, t_a, pos, bpm, duration)
         if paused and last_b is not None:
             b = last_b
         last_b = b
@@ -278,6 +279,10 @@ def show_loop(prof, t0, stop):
             laser.apply_show(show.laser_frame(prof, b, live, locked))
         heads.FRAME.set()                      # Bild fertig: der Sender schickt es sofort
         frames += 1
+        if frame_times and now - frame_times[-1] > 0.3:   # Show hing: ins Log, mit dem, was nebenher rechnet
+            busy = liedkarte.STATE["rechnet"]
+            print(f"Show hing {now - frame_times[-1]:.1f} s"
+                  + (f" (vermisst gerade {busy['lied']})" if busy else ""), flush=True)
         frame_times.append(now)
         if now - fps_t >= 2.0:                 # Bildrate für die Anzeige (Soll: 40)
             BEAT["fps"] = round(frames / (now - fps_t), 1)

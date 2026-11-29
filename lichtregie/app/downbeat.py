@@ -33,6 +33,19 @@ STATE = {"an": False, "rechenzeit": None, "letzte": 0.0, "eins": [], "beats": []
          "schlaege": 0, "fehler": "", "laeuft": False}
 
 
+CORES = 2                  # Beat This (live und ganzes Lied) nur auf den letzten 2 Kernen: Show und HA behalten den Rest
+
+
+def _limit(nice):
+    """Im neuen Rechenprozess: niedrige Priorität und nur die letzten CORES Kerne (Linux). Am Pi hingen sonst die
+    Köpfe, während das ganze Lied vermessen wurde (alle 4 Kerne belegt, 29.11.2026)."""
+    os.nice(nice)
+    if hasattr(os, "sched_setaffinity"):
+        cpus = sorted(os.sched_getaffinity(0))
+        if len(cpus) > CORES:
+            os.sched_setaffinity(0, cpus[-CORES:])
+
+
 class Worker:
     """Eigener Rechenprozess für Beat This (beatthis.py --worker) mit fester Zahl Rechenkerne und Priorität."""
 
@@ -47,7 +60,7 @@ class Worker:
             nice = self.nice
             self.p = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve().parent / "beatthis.py"),
                                        "--worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
-                                      preexec_fn=lambda: os.nice(nice))
+                                      preexec_fn=lambda: _limit(nice))
         return self.p
 
     def analyze(self, x, timeout=TIMEOUT):

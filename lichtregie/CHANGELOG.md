@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.1
+
+- Beat This (live und ganzes Lied) rechnet nur noch auf 2 der 4 Kerne. Während ein ganzes Lied vermessen wurde,
+  hingen am Pi die Köpfe (alle Kerne belegt); Show und HA behalten jetzt 2 Kerne für sich.
+- Hängt die Show länger als 0,3 s, steht das im Log (mit dem Lied, das gerade vermessen wird).
+- Beim Liedwechsel begann kurz ein leerer Mitschnitt des alten Liedes („keine (nur 0 % gehört)“); weg.
+
 ## 0.12.0
 
 - **Ganzes Lied vermessen:** Läuft ein Lied (fast) ganz, hebt der Pi seinen Ton auf und lässt Beat This danach
