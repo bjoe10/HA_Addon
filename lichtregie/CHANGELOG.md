@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.1
+
+- **Fortschritt auf der Startseite:** Unter dem Lied ein Balken – mit Liedkarte in Abschnitten (Intro, Strophe,
+  Refrain, Drop, Break, Outro, Aufbau als Verlauf) und Strich an der aktuellen Stelle, sonst ein einfacher
+  Fortschrittsbalken. Darunter Zeit, aktueller Teil, wie lange noch und was danach kommt („Drop in 3 Takten“) und
+  wonach sich die Show gerade richtet: nach der Liedkarte, aus dem Ton (echter Break oder Drop) oder geschätzt.
+- `dev/vorschau.py` zeigt das Testlied mit einer Liedkarte (`--ohne-karte` ohne).
+
 ## 0.11.0
 
 - **Liedkarte erkennt Aufbau und Kicks:** Steigt die Lautstärke in einem Break oder einer Strophe bis zum Höhepunkt

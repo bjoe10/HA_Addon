@@ -166,8 +166,10 @@ function beatLoop() {
   const beat = b == null ? -1 : ((Math.floor(b) % 4) + 4) % 4;
   const bar = b == null ? -1 : ((Math.floor(b / 4) % 8) + 8) % 8;
   all('#beat i').forEach((el, i) => { el.classList.toggle('on', i === beat); el.classList.toggle('eins', i === 0); });
-  const cur = $('kartecur');
-  if (cur && mapSpan && b != null) cur.style.left = Math.max(0, Math.min(100, (b - mapSpan.von) / (mapSpan.bis - mapSpan.von) * 100)) + '%';
+  if (mapSpan && b != null) {
+    const pct = Math.max(0, Math.min(100, (b - mapSpan.von) / (mapSpan.bis - mapSpan.von) * 100)) + '%';
+    all('.karte .mcur').forEach(el => { el.style.left = pct; });
+  }
   all('#phrase .bar').forEach((el, bi) => {
     el.classList.toggle('cur', bi === bar);
     el.querySelectorAll('i').forEach((dot, di) => { dot.classList.toggle('on', bi === bar && di === beat); dot.classList.toggle('eins', di === 0); });
@@ -224,14 +226,16 @@ function showMap(k, l) {
         const p = Math.round((s.aufbau - s.von) / (s.bis - s.von) * 100);
         return `linear-gradient(90deg,${c} ${p}%,${TEILFARBE.Drop} 100%)`;
       };
-      $('karte').innerHTML = secs.map(s => `<span style="flex:${s.bis - s.von};background:${bg(s)}"`
+      $('karte').innerHTML = $('laufbalken').innerHTML = secs.map(s => `<span style="flex:${s.bis - s.von};background:${bg(s)}"`
         + ` title="${esc(s.name)} ${esc(s.gruppe)}: Takt ${s.von / 4 + 1}–${s.bis / 4}`
         + (s.aufbau != null ? `, Aufbau ab Takt ${s.aufbau / 4 + 1}` : '')
         + (s.kicks != null ? `, Kicks ${Math.round(s.kicks * 100)} %` : '') + `">${esc(s.name)} ${esc(s.gruppe)}</span>`).join('')
-        + '<div id="kartecur"></div>';
+        + '<div class="mcur"></div>';
+      $('laufbalken').dataset.key = key;
     }
     mapSpan = {von: secs[0].von, bis: secs[secs.length - 1].bis};
   } else mapSpan = null;
+  showProgress(secs, l);
   const parts = [];
   if (!settings.liedkarte) parts.push('Aus: Die Show schätzt die Teile wie bisher.');
   else if (secs) parts.push(`Karte für dieses Lied: ${secs.length} Abschnitte`);
@@ -243,6 +247,41 @@ function showMap(k, l) {
   $('kartestat').innerHTML = parts.join(' · ');
 }
 $('karteneu').addEventListener('click', () => api('api/liedkarte_neu', {}));
+
+// --- Fortschritt auf der Startseite: Balken (mit Karte in Abschnitten), Zeit, Teil und woher er kommt --------
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const QUELLE = {Karte: 'nach der Liedkarte', Ton: 'aus dem Ton', 'geschätzt': 'geschätzt aus den Phrasen'};
+function showProgress(secs, l) {
+  const r = status.lauf;
+  $('lauf').hidden = !(l && r);
+  if (!l || !r) return;
+  const bar = $('laufbalken');
+  if (!secs && bar.dataset.key !== 'leer') {
+    bar.dataset.key = 'leer';
+    bar.innerHTML = '<span class="leer"></span><div class="fill"></div><div class="mcur"></div>';
+  }
+  if (!secs && r.pos != null && r.dauer) {
+    const pct = Math.min(100, r.pos / r.dauer * 100) + '%';
+    bar.querySelector('.fill').style.width = pct;
+    bar.querySelector('.mcur').style.left = pct;
+  }
+  const parts = [];
+  if (r.pos != null) parts.push(mmss(r.pos) + (r.dauer ? ' / ' + mmss(r.dauer) : ''));
+  let teil = esc(r.teil);
+  const b = beatClock ? beatAt(beatClock, performance.now()) : null;
+  if (secs && b != null) {
+    const i = secs.findIndex(s => s.von <= b && b < s.bis);
+    if (i >= 0) {
+      const cur = secs[i], nxt = secs[i + 1];
+      if (r.quelle === 'Karte' && cur.name !== r.teil) teil += ` (${esc(cur.name)} ${esc(cur.gruppe)})`;
+      const bars = Math.ceil((cur.bis - b) / 4);
+      if (cur.aufbau != null && b >= cur.aufbau && nxt) parts.push(`${teil} · Drop in ${bars} ${bars === 1 ? 'Takt' : 'Takten'}`);
+      else parts.push(teil + (nxt ? ` · noch ${bars} ${bars === 1 ? 'Takt' : 'Takte'}, dann ${esc(nxt.name)}` : ''));
+    } else parts.push(teil);
+  } else parts.push(teil);
+  parts.push(QUELLE[r.quelle] || '');
+  $('laufstat').textContent = parts.filter(Boolean).join(' · ');
+}
 
 for (const [id, body] of [['syncm4', {schlaege: -4}], ['syncp4', {schlaege: 4}], ['syncm1', {schlaege: -1}],
                           ['syncp1', {schlaege: 1}], ['eins', {eins: 4}], ['einsphrase', {eins: 32}]]) {

@@ -432,13 +432,14 @@ def look(prof, b, live=None):
     st = {"teil": "Szene", "scene": None, "motiv": False, "scale": 1.0, "tempo": 1.0,
           "dim": None, "rel": None, "farbe": None, "gobo": None, "strobe": False, "var": "",
           "umkehr": None, "sammeln": 0.0, "faecher": None, "blackout": False, "wechsel": False, "left": None,
-          "g": None}
+          "g": None, "quelle": "geschätzt"}   # quelle: Karte, Ton (Break/Drop aus der Analyse) oder geschätzt
     # Liedkarte (Lichtregie 2, liedkarte.py): Abschnitte aus der Strukturanalyse vom letzten Abspielen
     karte = prof.get("karte")
     sec = section_at(karte, b) if karte else None
     if sec is not None and sec[1]["name"] == "Intro":
         cur = sec[1]
-        st.update(teil="Intro", scene=INTRO, scale=0.85 + 0.15 * min(1.0, (b - cur["von"]) / max(1, cur["bis"] - cur["von"])))
+        st.update(teil="Intro", scene=INTRO, scale=0.85 + 0.15 * min(1.0, (b - cur["von"]) / max(1, cur["bis"] - cur["von"])),
+                  quelle="Karte")
         return st
     # Ruhiges Intro nur, wenn das Lied auch ruhig beginnt; setzt die Musik gleich voll ein (Live-Audio), geht
     # die Show sofort los
@@ -459,17 +460,18 @@ def look(prof, b, live=None):
             scale = 0.4 + 0.6 * (live or {}).get("level", 1.0)
         st.update(teil="Outro", scene=dict(INTRO, shape="fokus", surface="quer", per=64, rel="gleich",
                                             gobo="offen"),
-                  motiv=True, scale=scale)
+                  motiv=True, scale=scale,
+                  quelle="Karte" if map_outro else "Ton" if live and live.get("break") else "geschätzt")
         return st
     if live and live.get("drop"):                  # echter Drop aus dem Audio: sofort Höhepunkt, Blitz
         st.update(teil="Drop", scene=prof["refrain"], farbe="split",
                   gobo="zittern3" if prof["stage"] != "ruhig" else "zittern1",
-                  strobe=live.get("drop_beats", 99.0) < 1.0)
+                  strobe=live.get("drop_beats", 99.0) < 1.0, quelle="Ton")
         return st
     # echter Break: ruhig, langsamer, atmen. Sagt die Karte schon Break (vielleicht mit Aufbau), gilt die Karte
     if live and live.get("break") and not (sec is not None and sec[1]["name"] == "Break"):
         st.update(teil="Break", scene=prof["scenes"][prof["order"][(ph - 1) % len(prof["order"])]],
-                  dim="atmen", tempo=0.5, scale=0.85)
+                  dim="atmen", tempo=0.5, scale=0.85, quelle="Ton")
         return st
     peaks = prof["stage"] != "ruhig"
     loud = prof["stage"] == "druckvoll"
@@ -544,6 +546,7 @@ def _look_map(prof, b, st, karte, i, loud, luck):
     in_ph = b % PHRASE
     g = ord(cur.get("gruppe", "A")[0]) - 65
     st["g"] = g
+    st["quelle"] = "Karte"
     if cur["name"] in PEAK_NAMES:
         # Lange Höhepunkte: je Phrase abwechselnd zwei Szenen; jede dritte Phrase Wechselspiel Köpfe ↔ Laser.
         # Erster Takt: die Spots fächern aus der Mitte auf

@@ -271,6 +271,10 @@ def show_loop(prof, t0, stop):
             BEAT["bilder"] = heads.gaps(frame_times)
             frames, fps_t = 0, now
         BEAT["b"] = b
+        if frames % 8 == 0:                    # Fortschritt für die Oberfläche: Position, Teil und woher er kommt
+            cur = show.look(prof, b, live)
+            BEAT["lauf"] = {"pos": None if pos is None else round(pos, 1), "dauer": duration,
+                            "teil": "Pause" if paused else cur["teil"], "quelle": cur["quelle"]}
         if record.REC["on"]:
             record.trace(now, {"b": round(b, 3), "b_ha": round(b_pos, 3), "pos": pos, "bpm": bpm, "locked": locked,
                                "break": bool(live and live["break"]), "drop": bool(live and live["drop"]),
@@ -431,7 +435,7 @@ def halt_beat():
             heads.apply(k, strobe=0)
         laser.off()
     SPOTS.clear()
-    BEAT.update(szene="", lied=None, b=None, sync=None, karte=None)
+    BEAT.update(szene="", lied=None, b=None, sync=None, karte=None, lauf=None)
 
 
 def stop_all():

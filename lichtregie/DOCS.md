@@ -84,7 +84,9 @@ Show starten. **Aus:** Show stoppen, Köpfe dunkel, Geräte aus, Lampen zurück 
 
 ## Oberfläche
 
-- **Show** (Startseite): Party-Schalter, laufendes Lied mit seinem Thema (Tempo, Stimmung, Farben, Gobos,
+- **Show** (Startseite): Party-Schalter, laufendes Lied mit Fortschrittsbalken (mit Liedkarte in Abschnitten;
+  darunter Teil, was als Nächstes kommt und ob sich die Show nach der Karte, dem Ton oder geschätzt richtet) und
+  seinem Thema (Tempo, Stimmung, Farben, Gobos,
   Laser-Rolle, Lampen-Rhythmus) und Schlaganzeige (zählt im Browser im Takt mit), **Thema neu würfeln** (auch neue
   Farben; das neue Thema bleibt für dieses Lied gespeichert), Status auf einen Blick (Audio, Lied, Geräte, Lampen,
   Laser) mit **Geräte neu starten** (Steckdosen kurz aus und an, wenn ein Kopf oder der Laser hängt), Vorschau
