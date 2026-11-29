@@ -28,7 +28,6 @@ from tempo import tempo
 AUDIO = audio.Analyzer() if (audio is not None and (config.AUDIO_PIPE or config.AUDIO_CMD)) else None
 if AUDIO is not None:
     AUDIO.feat_tap = liedkarte.CAP.tap  # Merkmale für die Liedkarte (nur während eines Mitschnitts)
-    AUDIO.audio_tap = liedkarte.CAP.audio   # Ton des Liedes: Tempo und „1“ über das ganze Lied (Beat This)
 LIVE = {"live": None, "at": 0.0, "seeks": 0}   # laufendes Lied von AirPlay (airplay.now_playing); seeks zählt Spulen
 DANCE = (85.0, 175.0)                # Tempo-Bereich, den die Show bei halb/doppelt bevorzugt
 SEEK_SEC = 5.0                       # Sprung der Liedposition ab dieser Größe gilt als Spulen
@@ -142,8 +141,7 @@ def show_loop(prof, t0, stop):
     def load_raster():
         saved = song_key and raster.get(song_key, bpm)
         if saved:
-            counter.load_saved(saved["shift"], saved.get("hand"), time.time() - SETTINGS["ton_vorlauf"],
-                               whole=saved.get("ganz", False))
+            counter.load_saved(saved["shift"], saved.get("hand"), time.time() - SETTINGS["ton_vorlauf"])
         return bool(saved)
     load_raster()
     saved_at = time.time()
@@ -230,8 +228,7 @@ def show_loop(prof, t0, stop):
         if (song_key and pos is not None and locked and not paused and now - saved_at > 10.0
                 and (counter.bar_model or counter.bar_manual or counter.bar_saved)):
             saved_at = now
-            if not counter.bar_whole or counter.bar_manual:   # Raster aus dem ganzen Lied nicht überschreiben
-                raster.save(song_key, bpm, b - b_pos, counter.bar_manual)
+            raster.save(song_key, bpm, b - b_pos, counter.bar_manual)
             # Karte laden, sobald das Raster dieses Abspielens steht (beim Start fehlte es z. B. wegen leicht
             # anderen Tempos), und mitnehmen, wenn die „1“ verschoben wurde
             if SETTINGS["liedkarte"] and ("karte" not in prof or abs(b - b_pos - prof["karte_shift"]) > 0.5):
@@ -281,10 +278,8 @@ def show_loop(prof, t0, stop):
             laser.apply_show(show.laser_frame(prof, b, live, locked))
         heads.FRAME.set()                      # Bild fertig: der Sender schickt es sofort
         frames += 1
-        if frame_times and now - frame_times[-1] > 0.3:   # Show hing: ins Log, mit dem, was nebenher rechnet
-            busy = liedkarte.STATE["rechnet"]
-            print(f"Show hing {now - frame_times[-1]:.1f} s"
-                  + (f" (vermisst gerade {busy['lied']})" if busy else ""), flush=True)
+        if frame_times and now - frame_times[-1] > 0.3:   # Show hing: ins Log
+            print(f"Show hing {now - frame_times[-1]:.1f} s", flush=True)
         frame_times.append(now)
         if now - fps_t >= 2.0:                 # Bildrate für die Anzeige (Soll: 40)
             BEAT["fps"] = round(frames / (now - fps_t), 1)
@@ -433,18 +428,12 @@ def map_status():
             **liedkarte.queue_status(), "liste": liedkarte.overview()}
 
 
-def _map_tempo(key, bpm):
-    """Beat This über das ganze Lied hat das Tempo gemessen: für das nächste Abspielen merken."""
-    artist, _, title = key.partition("|")
-    save_tempo_fix(title, artist, bpm)
-
-
 def _map_done(key):
     """Karte fertig: Läuft das Lied gerade, nimmt die Show sie sofort (im nächsten Bild)."""
     BEAT["karte_neu"] = key
 
 
-liedkarte.HOOKS.update(tempo=_map_tempo, fertig=_map_done)
+liedkarte.HOOKS.update(fertig=_map_done)
 
 
 def restart_beat():

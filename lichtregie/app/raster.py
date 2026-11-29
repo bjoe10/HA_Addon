@@ -18,18 +18,17 @@ SAME_TEMPO = 0.002        # gespeichertes Raster gilt nur beim (fast) selben Tem
 def get(key, bpm):
     """Gespeichertes Raster für dieses Lied und Tempo: {"bpm", "shift", "hand"} oder None."""
     r = jsonfile.load(FILE).get(key)
+    if r and r.get("ganz"):     # aus der Vermessung des ganzen Liedes (0.12.0–0.12.2): lag daneben, nicht nutzen
+        return None
     if not r or not bpm or abs(r["bpm"] / bpm - 1.0) > SAME_TEMPO:
         return None
     return r
 
 
-def save(key, bpm, shift, hand=False, ganz=False):
-    """ganz = aus Beat This über das ganze Lied (liedkarte.py): gilt als sicher, das Abspielen überschreibt es nicht."""
+def save(key, bpm, shift, hand=False):
     data = jsonfile.load(FILE)
     old = data.get(key)
     new = {"bpm": round(float(bpm), 3), "shift": round(float(shift), 3), "hand": bool(hand)}
-    if ganz:
-        new["ganz"] = True
     if old != new:
         data[key] = new
         jsonfile.save(FILE, data)

@@ -104,8 +104,7 @@ Show starten. **Aus:** Show stoppen, Köpfe dunkel, Geräte aus, Lampen zurück 
     und Helligkeit.
   - *Liedkarte (Test):* Die Show richtet sich nach den Teilen des Liedes (Intro, Strophe, Refrain, Drop, Break,
     Outro), die die Lichtregie beim ersten vollständigen Abspielen gelernt hat, statt sie aus Phrasen zu schätzen.
-    Nach dem Lied wird es als Ganzes vermessen (Tempo und „1“ mit Beat This auf 1 Kern im Hintergrund); die
-    Übersicht zeigt Fortschritt, die zuletzt fertige Karte und alle gelernten Lieder.
+    Die Übersicht zeigt die zuletzt fertige Karte und alle gelernten Lieder.
     Erkennt auch einen Aufbau vor dem Drop (Show steigert sich mit) und Teile ohne Kicks (ruhiger).
     Balken mit den Abschnitten und dem aktuellen Schlag; „Karte neu lernen“, wenn sie nicht passt. Aus = wie bisher.
 - **Einrichten** (einmal einstellen): Raum antippen (beide Köpfe zielen auf den Punkt), einzelne Kanäle der Köpfe

@@ -236,12 +236,10 @@ c = BeatCounter()
 r = raster.get("A|B", 128.0)
 c.load_saved(r["shift"], r["hand"])
 assert c.bar_manual, "Korrektur von Hand nicht gemerkt"
-# Raster aus dem ganzen Lied: Beat This live (16-s-Ausschnitt) verschiebt die „1“ nicht mehr
-raster.save("A|C", 128.0, 3.0, ganz=True)
-r = raster.get("A|C", 128.0)
-c = BeatCounter()
-c.load_saved(r["shift"], r.get("hand"), whole=r.get("ganz"))
-c.update(100.0, 0.0)
-assert c.bar_info()["quelle"] == "ganzes Lied"
-assert c.model_anchor(100.0, [99.0, 97.125, 95.25], 128.0) == 0 and c.offset == 3.0
+# Raster aus der Vermessung des ganzen Liedes (0.12.0–0.12.2) lag daneben: wird nicht mehr genutzt
+import jsonfile  # noqa: E402
+d = jsonfile.load(raster.FILE)
+d["A|C"] = {"bpm": 128.0, "shift": 3.0, "hand": False, "ganz": True}
+jsonfile.save(raster.FILE, d)
+assert raster.get("A|C", 128.0) is None
 print("Schlagzählung ok")

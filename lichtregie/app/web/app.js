@@ -203,7 +203,6 @@ function showSync(s) {
     : `Phrase ${s.phrase} · Takt ${s.takt} von 8 · Schlag ${s.schlag} · ` + (s.audio ? 'Takt vom Audio' : 'Takt aus der Liedposition')
       + (s.eins ? ' · „1“ ' + (s.eins.quelle === 'Beat This' ? `von Beat This (${Math.round(s.eins.deutlich * 100)} % einig)`
                                : s.eins.quelle === 'von Hand' ? 'von Hand gesetzt'
-                               : s.eins.quelle === 'ganzes Lied' ? 'aus dem ganzen Lied (Beat This, gespeichert)'
                                : s.eins.quelle === 'gespeichert' ? 'aus dem Speicher (vom letzten Abspielen)'
                                : 'geschätzt, Beat This rechnet noch') : '')
       + (s.ereignisse.length ? ' · ' + s.ereignisse.join(', ') : '');
@@ -242,9 +241,6 @@ function showMap(k, l) {
   else if (secs) parts.push(`Karte für dieses Lied: ${secs.length} Abschnitte`);
   else if (l) parts.push('Für dieses Lied noch keine Karte: wird jetzt gelernt, gilt ab dem nächsten Abspielen.');
   if (k && k.lernt) parts.push(`lernt mit: ${k.lernt.sekunden} s` + (k.lernt.dauer ? ` von ${k.lernt.dauer} s` : ''));
-  if (k && k.rechnet) parts.push(`vermisst „${esc(k.rechnet.lied.split('|').reverse().join(' – '))}“ als Ganzes: `
-    + `${Math.round(k.rechnet.anteil * 100)} %`);
-  if (k && k.wartet) parts.push(`${k.wartet} ${k.wartet === 1 ? 'Lied wartet' : 'Lieder warten'} auf die Vermessung`);
   showMapList(k);
   if (k && k.letzte) parts.push(`zuletzt ${esc(k.letzte.lied.split('|').reverse().join(' – '))}: `
     + (k.letzte.grund ? 'keine Karte (' + esc(k.letzte.grund) + ')' : `${k.letzte.abschnitte} Abschnitte gelernt`));
@@ -271,7 +267,7 @@ function showMapList(k) {
     if ($('kartefertig').dataset.key !== key) {
       $('kartefertig').dataset.key = key;
       $('kartefertigname').textContent = `Zuletzt fertig: ${k.letzte.lied.split('|').reverse().join(' – ')}`
-        + ` (${k.letzte.bpm} BPM${k.letzte.ganz ? ', ganzes Lied vermessen' : ''})`;
+        + ` (${k.letzte.bpm} BPM)`;
       $('kartefertigbalken').innerHTML = secBar(last);
     }
   }
@@ -282,7 +278,7 @@ function showMapList(k) {
   $('kartenrows').dataset.key = key;
   $('kartenzahl').textContent = `Alle Liedkarten (${list.length})`;
   $('kartenrows').innerHTML = list.map(r => `<div class="kzeile">${esc(r.lied)} <small>· ${esc(r.erstellt)}`
-    + ` · ${r.bpm} BPM${r.ganz ? ' · ganz vermessen' : ''}</small><div class="karte klein">${secBar(r.abschnitte)}</div></div>`).join('');
+    + ` · ${r.bpm} BPM</small><div class="karte klein">${secBar(r.abschnitte)}</div></div>`).join('');
 }
 
 // --- Fortschritt auf der Startseite: Balken (mit Karte in Abschnitten), Zeit, Teil und woher er kommt --------

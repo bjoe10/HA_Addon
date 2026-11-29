@@ -61,6 +61,6 @@ try:
     raise AssertionError("hängender Prozess nicht erkannt")
 except RuntimeError as err:
     assert "antwortet nicht" in str(err) and hung.poll() is not None and w.p is None, err
-assert downbeat.LIVE.threads == "2" and downbeat.SONG.threads == "1" and downbeat.SONG.nice == 19
+assert downbeat.LIVE.threads == "2"
 print("Hängender Rechenprozess wird beendet und neu gestartet")
 print("Beat This ok")

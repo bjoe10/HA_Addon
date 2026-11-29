@@ -36,13 +36,9 @@ MAP_TEMPO = 0.03                          # Grenzen in Sekunden: kleine Tempo-Un
 KERNEL = 4                                # Neuheit: je 4 Takte vor und nach der Grenze vergleichen
 JUMP = 1.0                                # Position weicht so weit von der Uhr ab: gespult
 GROUP_SIM = 0.6                           # so ähnlich: gleicher Buchstabe
-STATE = {"letzte": None, "fehler": None, "rechnet": None}   # letzte Auswertung, laufende Vermessung (Oberfläche)
-MAX_AUDIO = 15 * 60 * RATE                # Ton höchstens so viele Abtastwerte je Lied (15 min, 16 bit: 80 MB)
-BT_WINDOW = 16.0                          # Beat This über das ganze Lied: Stücke wie live (16 s, Treffer 95 %) …
-BT_HOP = 12.0                             # … alle 12 s, genutzt wird die Mitte (2 s Rand)
-DANCE = (85.0, 175.0)                     # halbes/doppeltes Tempo: dieser Bereich wird bevorzugt
+STATE = {"letzte": None, "fehler": None}  # letzte Auswertung (Oberfläche)
 QUEUE_MAX = 3                             # so viele Lieder warten höchstens auf die Vermessung
-HOOKS = {"tempo": None, "fertig": None}   # engine: Tempo merken, fertige Karte in die laufende Show
+HOOKS = {"fertig": None}                  # engine: fertige Karte in die laufende Show
 LOCK = threading.Lock()
 
 
@@ -84,7 +80,6 @@ class Capture:
     def __init__(self):
         self.lock = threading.Lock()
         self.key = None
-        self.skip = None                          # Lied mit fertiger Karte aus dem ganzen Lied: nicht neu lernen
         self.acc = np.zeros(DIM, dtype=np.float64)   # nur der Audio-Thread schreibt hier
         self.acc_n = 0
         self.acc_t = 0.0
@@ -93,8 +88,6 @@ class Capture:
     def _clear(self):
         self.bpm = None
         self.duration = None
-        self.sound = []                       # (Ton als int16, Zeit des letzten Abtastwerts)
-        self.sound_n = 0
         self.frames = []                      # (Zeit der Analyse, Merkmale)
         self.segs = []                        # Abschnitte ohne Spulen: Liste von (Zeit, Position)
         self.last = None
@@ -117,30 +110,10 @@ class Capture:
             self.acc[:] = 0.0
             self.acc_n, self.acc_t = 0, 0.0
 
-    def audio(self, x, t_end):
-        """Vom Audio-Leser je Block (mono, float): Ton des Liedes für Beat This über das ganze Lied."""
-        if self.key is None or self.key.startswith("#") or self.sound_n > MAX_AUDIO:
-            return
-        y = (np.clip(x, -1.0, 1.0) * 32767).astype(np.int16)
-        with self.lock:
-            self.sound.append((y, t_end))
-            self.sound_n += len(y)
-
     def tick(self, key, t, pos, bpm, duration):
         """Von der Show je Bild: Lied, Zeit der Analyse, Liedposition dazu. Wechselt das Lied, wird das vorige
         ausgewertet (im Hintergrund)."""
         done = None
-        if key == self.skip:
-            return
-        if key != self.key and complete(key):
-            with self.lock:                       # Karte aus dem ganzen Lied ist schon da: das vorige Lied
-                done = self._take()               # abschließen, dieses nicht mitschneiden
-                self.key, self.skip = None, key
-            print(f"Liedkarte: „{key}“ ist schon vermessen, wird nicht neu gelernt", flush=True)
-            if done:
-                _analyze_later(done)
-            return
-        self.skip = None
         with self.lock:
             again = (key == self.key and pos is not None and self.last is not None and pos < 10.0
                      and self.last[1] > 60.0)            # dasselbe Lied läuft von vorn: neues Abspielen
@@ -171,15 +144,13 @@ class Capture:
         with self.lock:
             if self.key == key:
                 self.key = "#verworfen"
-            if self.skip == key:
-                self.skip = None
 
     def _take(self):
         if not self.key or self.key.startswith("#"):
             self._clear()
             return None
         cap = {"key": self.key, "bpm": self.bpm, "duration": self.duration, "frames": self.frames,
-               "segs": [s for s in self.segs if len(s) >= 2], "sound": self.sound}
+               "segs": [s for s in self.segs if len(s) >= 2]}
         self._clear()
         return cap
 
@@ -293,8 +264,7 @@ def boundaries(nov, n):
 
 
 def build(cap, grid=None):
-    """Liedkarte aus einem Mitschnitt, oder (None, Grund). grid = Raster aus dem ganzen Lied (song_grid), sonst
-    das beim Abspielen gespeicherte."""
+    """Liedkarte aus einem Mitschnitt, oder (None, Grund). grid = Raster (sonst das beim Abspielen gespeicherte)."""
     t0 = time.time()
     if not cap["frames"] or not cap["bpm"]:
         return None, "kein Mitschnitt"
@@ -444,71 +414,6 @@ def name_sections(energy, basses, groups, lengths):
     return names
 
 
-def song_audio(cap):
-    """Ton des längsten Stücks ohne Spulen und die Liedposition seines ersten Abtastwerts, oder (None, None)."""
-    if not cap.get("sound") or not cap["segs"]:
-        return None, None
-    seg = max(cap["segs"], key=lambda s: s[-1][1] - s[0][1])
-    st = np.array([s[0] for s in seg])
-    sp = np.array([s[1] for s in seg])
-    blocks = [(y, t) for y, t in cap["sound"] if st[0] <= t - len(y) / RATE and t <= st[-1]]
-    if not blocks:
-        return None, None
-    x = np.concatenate([y for y, _ in blocks]).astype(np.float32) / 32767.0
-    t_first = blocks[0][1] - len(blocks[0][0]) / RATE
-    return x, float(np.interp(t_first, st, sp))
-
-
-def song_grid(cap, worker=None):
-    """Tempo und „1“ aus Beat This über das ganze Lied (1 Rechenkern, niedrigste Priorität), in Stücken wie live.
-    Rückgabe ({"bpm", "shift", "hand"}, Text) oder (None, Grund). Halbes/doppeltes Tempo: der Tanzbereich gewinnt.
-    Die Phrase (welche „1“ eine Phrase beginnt) bleibt beim gespeicherten Raster, wenn das Tempo passt."""
-    import downbeat
-    worker = worker or downbeat.SONG
-    x, pos0 = song_audio(cap)
-    if x is None or not cap["duration"] or len(x) / RATE < MIN_COVER * cap["duration"]:
-        return None, "Ton des Liedes nicht vollständig"
-    t0 = time.time()
-    n, win, hop = len(x), int(BT_WINDOW * RATE), int(BT_HOP * RATE)
-    starts = list(range(0, max(1, n - win) + 1, hop))
-    if starts[-1] + win < n:
-        starts.append(n - win)
-    beats, downs = [], []
-    for i, a in enumerate(starts):
-        STATE["rechnet"] = {"lied": cap["key"], "anteil": round(i / len(starts), 2)}
-        bt, dn = worker.analyze(x[a:a + win], timeout=120.0)
-        lo = 0.0 if a == 0 else 2.0                       # Ränder der Stücke nicht nutzen (dort unsicher)
-        hi = BT_WINDOW if a + win >= n else BT_WINDOW - 2.0
-        beats += [a / RATE + t for t in bt if lo <= t < hi]
-        downs += [a / RATE + t for t in dn if lo <= t < hi]
-    STATE["rechnet"] = None
-    beats = np.unique(np.round(np.array(beats), 3))
-    downs = np.array(downs)
-    from downbeat import tempo
-    bpm = tempo(beats)
-    if not bpm or len(downs) < 8:
-        return None, "Beat This findet kein festes Tempo"
-    factor = 1.0
-    while bpm * factor < DANCE[0] and bpm * factor * 2 < DANCE[1]:
-        factor *= 2
-    while bpm * factor >= DANCE[1]:
-        factor /= 2
-    bpm = round(bpm * factor, 2)
-    ph = ((pos0 + downs) * bpm / 60.0) % 4.0
-    ang = math.atan2(float(np.mean(np.sin(2 * math.pi * ph / 4))), float(np.mean(np.cos(2 * math.pi * ph / 4))))
-    shift = (-ang / (2 * math.pi) * 4.0) % 4.0
-    old = jsonfile.load(raster.FILE).get(cap["key"])
-    hand = False
-    if old and abs(old["bpm"] / bpm - 1.0) < 0.01:       # Phrase vom letzten Abspielen behalten
-        if old.get("hand"):
-            shift, hand = old["shift"], True              # „1“ von Hand gesetzt: gilt
-        else:
-            shift += 4 * round((old["shift"] - shift) / 4)
-    text = (f"Beat This über {n / RATE:.0f} s in {time.time() - t0:.0f} s: {bpm} BPM, {len(beats)} Schläge"
-            + (f" (Tempo ×{factor:g})" if factor != 1 else ""))
-    return {"bpm": bpm, "shift": round(shift, 3), "hand": hand}, text
-
-
 _QUEUE = queue.Queue()
 _WORKER = {"thread": None}
 
@@ -540,28 +445,7 @@ def _work():
 
 def _analyze(cap):
     try:
-        grid, why_grid = None, None
-        cover = coverage(positions(cap), cap["duration"]) if cap["frames"] else 0.0
-        from settings import SETTINGS
-        if cover >= MIN_COVER and cap.get("sound") and SETTINGS.get("beatthis", True):
-            try:
-                grid, why_grid = song_grid(cap)
-            except (OSError, RuntimeError, ValueError) as err:
-                why_grid = f"Beat This: {err}"
-            finally:
-                STATE["rechnet"] = None
-            print(f"Liedkarte {cap['key']}: {why_grid}", flush=True)
-            if grid:
-                # Zählung = Position · Tempo / 60 + Versatz (Einstellung) + shift: Versatz herausrechnen
-                from settings import SETTINGS as S
-                raster.save(cap["key"], grid["bpm"], grid["shift"] - (0.0 if grid["hand"] else S["offset"]),
-                            grid["hand"], ganz=not grid["hand"])
-                if HOOKS["tempo"]:
-                    HOOKS["tempo"](cap["key"], grid["bpm"])
-        cap["sound"] = None                       # Ton wird nicht mehr gebraucht
-        karte, why = build(cap, grid)
-        if karte is not None:
-            karte["ganz"] = grid is not None          # Tempo und „1“ aus dem ganzen Lied
+        karte, why = build(cap)
         if karte is None:
             print(f"Liedkarte {cap['key']}: keine ({why})", flush=True)
             STATE.update(letzte={"lied": cap["key"], "grund": why, "at": time.time()}, fehler=None)
@@ -573,7 +457,7 @@ def _analyze(cap):
         STATE.update(letzte={"lied": cap["key"], "abschnitte": len(karte["abschnitte"]), "at": time.time(),
                              "karte": [{k: s[k] for k in ("von_s", "bis_s", "name", "gruppe", "aufbau_s") if k in s}
                                        for s in karte["abschnitte"]],
-                             "bpm": karte["bpm"], "ganz": grid is not None}, fehler=None)
+                             "bpm": karte["bpm"]}, fehler=None)
         if HOOKS["fertig"]:
             HOOKS["fertig"](cap["key"])
     except Exception as err:                     # die Show darf daran nie hängen
@@ -603,12 +487,6 @@ def get(key):
     return jsonfile.load(FILE).get(key)
 
 
-def complete(key):
-    """Hat das Lied schon eine Karte aus dem ganzen Lied (Tempo und „1“ von Beat This über alles)?"""
-    k = get(key)
-    return bool(k and k.get("ganz"))
-
-
 _OVERVIEW = {"mtime": None, "data": []}
 
 
@@ -624,7 +502,7 @@ def overview(limit=40):
             secs = k.get("abschnitte") or []
             artist, _, title = key.partition("|")
             rows.append({"lied": f"{title} – {artist}" if artist else title, "erstellt": k.get("erstellt", ""),
-                         "bpm": k.get("bpm"), "ganz": bool(k.get("ganz")),
+                         "bpm": k.get("bpm"),
                          "abschnitte": [{"von_s": s["von_s"], "bis_s": s["bis_s"], "name": s["name"],
                                          "gruppe": s.get("gruppe", ""), **({"aufbau_s": s["aufbau_s"]}
                                                                           if "aufbau_s" in s else {})}
@@ -635,7 +513,7 @@ def overview(limit=40):
 
 
 def queue_status():
-    return {"rechnet": STATE["rechnet"], "wartet": _QUEUE.qsize()}
+    return {"wartet": _QUEUE.qsize()}
 
 
 def for_show(key, bpm, shift):

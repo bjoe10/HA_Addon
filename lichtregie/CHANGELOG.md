@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.3
+
+- **Vermessung des ganzen Liedes wieder entfernt:** Die „1“ aus Beat This über das ganze Lied lag bei „ich jogge“
+  dauerhaft daneben, und weil sie als sicher galt, korrigierte nichts sie mehr. Jetzt wieder wie vor 0.12.0: Beat
+  This live findet und korrigiert die „1“, das Abspielen merkt sich das Raster. Gespeicherte Raster aus der
+  Vermessung werden nicht mehr genutzt. Kein Ton wird mehr aufgehoben, kein zweiter Rechenprozess.
+- Bleibt: robustere Tempo-Rechnung, Beat This auf 2 Kernen, Hänger im Log, Übersicht der Liedkarten, Mitschnitt
+  bei jedem Liedwechsel.
+
 ## 0.12.2
 
 - **„1“ sitzt beim zweiten Abspielen sofort:** Das Raster aus dem ganzen Lied (Beat This über das ganze Lied) gilt

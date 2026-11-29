@@ -33,7 +33,7 @@ STATE = {"an": False, "rechenzeit": None, "letzte": 0.0, "eins": [], "beats": []
          "schlaege": 0, "fehler": "", "laeuft": False}
 
 
-CORES = 2                  # Beat This (live und ganzes Lied) nur auf den letzten 2 Kernen: Show und HA behalten den Rest
+CORES = 2                  # Beat This nur auf den letzten 2 Kernen: Show und HA behalten den Rest
 
 
 def _limit(nice):
@@ -84,7 +84,6 @@ class Worker:
 
 
 LIVE = Worker(THREADS, 10)     # die „1“ beim Abspielen: 2 Kerne, alle REPEAT s
-SONG = Worker("1", 19)         # ganzes Lied nach dem Abspielen (liedkarte.py): 1 Kern, niedrigste Priorität
 
 
 def analyze(x):
