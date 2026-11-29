@@ -241,12 +241,48 @@ function showMap(k, l) {
   else if (secs) parts.push(`Karte für dieses Lied: ${secs.length} Abschnitte`);
   else if (l) parts.push('Für dieses Lied noch keine Karte: wird jetzt gelernt, gilt ab dem nächsten Abspielen.');
   if (k && k.lernt) parts.push(`lernt mit: ${k.lernt.sekunden} s` + (k.lernt.dauer ? ` von ${k.lernt.dauer} s` : ''));
+  if (k && k.rechnet) parts.push(`vermisst „${esc(k.rechnet.lied.split('|').reverse().join(' – '))}“ als Ganzes: `
+    + `${Math.round(k.rechnet.anteil * 100)} %`);
+  if (k && k.wartet) parts.push(`${k.wartet} ${k.wartet === 1 ? 'Lied wartet' : 'Lieder warten'} auf die Vermessung`);
+  showMapList(k);
   if (k && k.letzte) parts.push(`zuletzt ${esc(k.letzte.lied.split('|').reverse().join(' – '))}: `
     + (k.letzte.grund ? 'keine Karte (' + esc(k.letzte.grund) + ')' : `${k.letzte.abschnitte} Abschnitte gelernt`));
   if (k && k.fehler) parts.push('Fehler: ' + esc(k.fehler));
   $('kartestat').innerHTML = parts.join(' · ');
 }
 $('karteneu').addEventListener('click', () => api('api/liedkarte_neu', {}));
+
+// Karten in Sekunden (Übersicht): Balken je Lied, Aufbau als Verlauf
+function secBar(secs) {
+  return secs.map(s => {
+    const c = TEILFARBE[s.name] || '#888';
+    const bg = s.aufbau_s == null ? c
+      : `linear-gradient(90deg,${c} ${Math.round((s.aufbau_s - s.von_s) / (s.bis_s - s.von_s) * 100)}%,${TEILFARBE.Drop} 100%)`;
+    return `<span style="flex:${Math.max(0.1, s.bis_s - s.von_s)};background:${bg}" title="${esc(s.name)} ${esc(s.gruppe || '')}: `
+      + `${mmss(s.von_s)}–${mmss(s.bis_s)}">${esc(s.name)}</span>`;
+  }).join('');
+}
+function showMapList(k) {
+  const last = k && k.letzte && k.letzte.karte;
+  $('kartefertig').hidden = !last;
+  if (last) {
+    const key = JSON.stringify(k.letzte);
+    if ($('kartefertig').dataset.key !== key) {
+      $('kartefertig').dataset.key = key;
+      $('kartefertigname').textContent = `Zuletzt fertig: ${k.letzte.lied.split('|').reverse().join(' – ')}`
+        + ` (${k.letzte.bpm} BPM${k.letzte.ganz ? ', ganzes Lied vermessen' : ''})`;
+      $('kartefertigbalken').innerHTML = secBar(last);
+    }
+  }
+  const list = (k && k.liste) || [];
+  $('kartenliste').hidden = !list.length;
+  const key = JSON.stringify(list.map(r => [r.lied, r.erstellt]));
+  if ($('kartenrows').dataset.key === key) return;
+  $('kartenrows').dataset.key = key;
+  $('kartenzahl').textContent = `Alle Liedkarten (${list.length})`;
+  $('kartenrows').innerHTML = list.map(r => `<div class="kzeile">${esc(r.lied)} <small>· ${esc(r.erstellt)}`
+    + ` · ${r.bpm} BPM${r.ganz ? ' · ganz vermessen' : ''}</small><div class="karte klein">${secBar(r.abschnitte)}</div></div>`).join('');
+}
 
 // --- Fortschritt auf der Startseite: Balken (mit Karte in Abschnitten), Zeit, Teil und woher er kommt --------
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

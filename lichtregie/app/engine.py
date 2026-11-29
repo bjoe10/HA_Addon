@@ -28,7 +28,9 @@ from tempo import tempo
 AUDIO = audio.Analyzer() if (audio is not None and (config.AUDIO_PIPE or config.AUDIO_CMD)) else None
 if AUDIO is not None:
     AUDIO.feat_tap = liedkarte.CAP.tap  # Merkmale für die Liedkarte (nur während eines Mitschnitts)
+    AUDIO.audio_tap = liedkarte.CAP.audio   # Ton des Liedes: Tempo und „1“ über das ganze Lied (Beat This)
 LIVE = {"live": None, "at": 0.0, "seeks": 0}   # laufendes Lied von AirPlay (airplay.now_playing); seeks zählt Spulen
+DANCE = (85.0, 175.0)                # Tempo-Bereich, den die Show bei halb/doppelt bevorzugt
 SEEK_SEC = 5.0                       # Sprung der Liedposition ab dieser Größe gilt als Spulen
 BEAT = {"stop": None, "info": "aus", "szene": "", "start": None, "lied": None, "b": None, "sync": None,
         "karte": None}   # laufende Show
@@ -189,7 +191,13 @@ def show_loop(prof, t0, stop):
                 ratio = st["bpm"] / bpm if st["bpm"] else 1.0
                 agree = prev_model is not None and abs(st["bpm"] / prev_model - 1.0) < 0.02
                 prev_model = st["bpm"]
-                if st["schlaege"] >= 16 and abs(ratio - 1.0) >= 0.04 and agree:
+                # Beat This springt bei manchen Liedern zwischen ganzem und halbem Tempo (Streichholz: 136 ↔ 68, jedes
+                # Mal ein Neustart der Show nach ~30 s). Ein Sprung um den Faktor 2 gilt nur hin zum Tanzbereich
+                octave = abs(ratio - 2.0) < 0.08 or abs(ratio - 0.5) < 0.02
+                if octave and not (DANCE[0] <= st["bpm"] < DANCE[1]):
+                    if agree and st["schlaege"] >= 16:
+                        counter.events.append((t_a, f"Tempo {st['bpm']:.1f} BPM (halb/doppelt) nicht übernommen"))
+                elif st["schlaege"] >= 16 and abs(ratio - 1.0) >= 0.04 and agree:
                     # Gemessenes Tempo schlägt die Datenbank (sie gilt nur, bis Beat This gemessen hat), z. B. FreqBlog
                     # 65 statt 130 BPM. Große Abweichung: erst wenn zwei Messungen übereinstimmen, dann die Show mit
                     # dem Tempo des Modells neu starten (Zählung, Abgleich und Bahnen hängen am Tempo); merken
@@ -222,8 +230,13 @@ def show_loop(prof, t0, stop):
                 and (counter.bar_model or counter.bar_manual or counter.bar_saved)):
             saved_at = now
             raster.save(song_key, bpm, b - b_pos, counter.bar_manual)
-            if "karte" in prof and abs(b - b_pos - prof["karte_shift"]) > 0.5:   # „1“ verschoben: Karte mitnehmen
+            # Karte laden, sobald das Raster dieses Abspielens steht (beim Start fehlte es z. B. wegen leicht
+            # anderen Tempos), und mitnehmen, wenn die „1“ verschoben wurde
+            if SETTINGS["liedkarte"] and ("karte" not in prof or abs(b - b_pos - prof["karte_shift"]) > 0.5):
                 use_map(prof, song_key, bpm, b - b_pos)
+        if BEAT.get("karte_neu") and BEAT["karte_neu"] == song_key and pos is not None:
+            BEAT["karte_neu"] = None           # Karte gerade fertig geworden und das Lied läuft: sofort nutzen
+            use_map(prof, song_key, bpm, b - b_pos)
         # Liedkarte lernen (Lichtregie 2): Liedposition zu den Merkmalen, die die Analyse gerade abgreift
         if SETTINGS["liedkarte"] and song_key and pos is not None and audio_mode():
             liedkarte.CAP.tick(song_key, t_a, pos, bpm, duration)
@@ -386,6 +399,8 @@ def start_beat(title, artist, info, track_id=None, duration=None):
         "farbnamen": [show.WHEEL_NAMES[prof["base"]], show.WHEEL_NAMES[prof["accent"]]],
         "gobos": [show.GOBO_NAMES[prof["gobo"]], show.GOBO_NAMES[prof["gobo2"]]],
         "lampen_takte": prof["lamp_beats"] // 4, "laser": show.L_ROLE_NAMES[prof["laser_role"]]}
+    if new_song:
+        liedkarte.CAP.finish()                 # voriges Lied auswerten (auch wenn seine Show nie mitgezählt hat)
     if AUDIO is not None:
         if new_song:
             AUDIO.new_song()                   # Pegelspitzen des vorigen Liedes vergessen
@@ -407,7 +422,22 @@ def map_status():
     secs = BEAT.get("karte")
     return {"abschnitte": [{k: s[k] for k in ("von", "bis", "name", "gruppe", "aufbau", "kicks") if k in s} for s in secs] if secs else None,
             "lernt": liedkarte.CAP.status() if SETTINGS["liedkarte"] else None,
-            "letzte": liedkarte.STATE["letzte"], "fehler": liedkarte.STATE["fehler"]}
+            "letzte": liedkarte.STATE["letzte"], "fehler": liedkarte.STATE["fehler"],
+            **liedkarte.queue_status(), "liste": liedkarte.overview()}
+
+
+def _map_tempo(key, bpm):
+    """Beat This über das ganze Lied hat das Tempo gemessen: für das nächste Abspielen merken."""
+    artist, _, title = key.partition("|")
+    save_tempo_fix(title, artist, bpm)
+
+
+def _map_done(key):
+    """Karte fertig: Läuft das Lied gerade, nimmt die Show sie sofort (im nächsten Bild)."""
+    BEAT["karte_neu"] = key
+
+
+liedkarte.HOOKS.update(tempo=_map_tempo, fertig=_map_done)
 
 
 def restart_beat():

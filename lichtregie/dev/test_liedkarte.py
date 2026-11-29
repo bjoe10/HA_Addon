@@ -100,7 +100,16 @@ def test_shift_and_seek():
     # kein Raster
     karte, why = liedkarte.build(dict(capture(song()), key="B|Anderes"))
     assert karte is None and "Taktraster" in why, why
-    print("Raster und Spulen ok")
+    # dasselbe Lied läuft danach nochmal von vorn: das erste Abspielen wird abgeschlossen, ein neues beginnt
+    cap = liedkarte.Capture()
+    done = []
+    liedkarte._analyze_later = done.append
+    for t in range(0, 120):
+        cap.tick("A|Lied", 1000.0 + t, float(t), BPM, 120.0)
+    cap.tick("A|Lied", 1121.0, 0.5, BPM, 120.0)
+    assert len(done) == 1 and done[0]["key"] == "A|Lied" and cap.key == "A|Lied", done
+    liedkarte._analyze_later = lambda c: liedkarte._analyze(c)
+    print("Raster, Spulen und Wiederholung ok")
 
 
 def test_show_uses_map():
@@ -171,7 +180,49 @@ def test_tap():
     print("Abgriff ok")
 
 
+class FakeWorker:
+    """Statt Beat This: Schläge sind Klicks im Ton (0,6), die „1“ lautere Klicks (1,0)."""
+    calls = 0
+
+    def analyze(self, x, timeout=None):
+        FakeWorker.calls += 1
+        hit = np.flatnonzero((np.abs(x[1:]) > 0.5) & (np.abs(x[:-1]) <= 0.5)) + 1
+        loud = hit[np.abs(x[hit]) > 0.9]
+        return hit / liedkarte.RATE, loud / liedkarte.RATE
+
+
+def test_song_grid():
+    """Ganzes Lied mit (vorgetäuschtem) Beat This: halbes Tempo (68) wird zum Tanzbereich verdoppelt, die „1“
+    sitzt auf Schlag 0, 4, 8 …; Stücke wie live; Ton nur aus dem Stück ohne Spulen."""
+    rate, slow, dur, first = liedkarte.RATE, 68.0, 120.0, 0.5
+    x = np.zeros(int(dur * rate), dtype=np.float32)
+    for k in range(int((dur - first) * slow / 60)):
+        i = int((first + k * 60 / slow) * rate)
+        x[i:i + 20] = 1.0 if k % 4 == 0 else 0.6
+    t0 = 5000.0
+    blocks, n = [], 4096
+    for a in range(0, len(x), n):
+        y = (x[a:a + n] * 32767).astype(np.int16)
+        blocks.append((y, t0 + (a + len(y)) / rate))
+    cap = {"key": "G|Ganz", "duration": dur, "sound": blocks,
+           "segs": [[(t0 + p, p) for p in np.arange(0, dur + 0.01, 0.25)]]}
+    grid, text = liedkarte.song_grid(cap, FakeWorker())
+    assert grid, text
+    assert abs(grid["bpm"] - 136.0) < 0.5, grid
+    want = (-first * grid["bpm"] / 60.0) % 4.0
+    assert min(abs(grid["shift"] - want), 4 - abs(grid["shift"] - want)) < 0.1, (grid, want)
+    assert FakeWorker.calls >= dur / liedkarte.BT_HOP - 1 and liedkarte.STATE["rechnet"] is None
+    # Phrase vom letzten Abspielen bleibt (Verschiebung um ganze Takte); „1“ von Hand bleibt ganz
+    raster.save("G|Ganz", grid["bpm"], grid["shift"] + 16.0)
+    assert abs(liedkarte.song_grid(cap, FakeWorker())[0]["shift"] - (grid["shift"] + 16.0)) < 0.1
+    raster.save("G|Ganz", grid["bpm"], 1.25, hand=True)
+    g2 = liedkarte.song_grid(cap, FakeWorker())[0]
+    assert g2["shift"] == 1.25 and g2["hand"]
+    print(f"Ganzes Lied: {text}")
+
+
 if __name__ == "__main__":
+    test_song_grid()
     test_tap()
     test_structure()
     test_shift_and_seek()

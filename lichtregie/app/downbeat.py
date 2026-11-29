@@ -31,39 +31,52 @@ THREADS = "2"
 TIMEOUT = 60.0             # so lange ohne Antwort: Rechenprozess hängt, beenden (der nächste Abschnitt startet ihn neu)
 STATE = {"an": False, "rechenzeit": None, "letzte": 0.0, "eins": [], "beats": [], "bpm": None, "lied": None,
          "schlaege": 0, "fehler": "", "laeuft": False}
-_PROC = {"p": None}
-_LOCK = threading.Lock()
 
 
-def _worker():
-    p = _PROC["p"]
-    if p is None or p.poll() is not None:
-        env = dict(os.environ, OPENBLAS_NUM_THREADS=THREADS, OMP_NUM_THREADS=THREADS)
-        p = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve().parent / "beatthis.py"), "--worker"],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
-                             preexec_fn=lambda: os.nice(10))
-        _PROC["p"] = p
-    return p
+class Worker:
+    """Eigener Rechenprozess für Beat This (beatthis.py --worker) mit fester Zahl Rechenkerne und Priorität."""
+
+    def __init__(self, threads, nice):
+        self.threads, self.nice = threads, nice
+        self.p = None
+        self.lock = threading.Lock()
+
+    def _proc(self):
+        if self.p is None or self.p.poll() is not None:
+            env = dict(os.environ, OPENBLAS_NUM_THREADS=self.threads, OMP_NUM_THREADS=self.threads)
+            nice = self.nice
+            self.p = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve().parent / "beatthis.py"),
+                                       "--worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
+                                      preexec_fn=lambda: os.nice(nice))
+        return self.p
+
+    def analyze(self, x, timeout=TIMEOUT):
+        """Ton (mono, 44,1 kHz) → (Schläge, „1“-Schläge) in Sekunden ab Beginn."""
+        with self.lock:
+            p = self._proc()
+            data = np.asarray(x, dtype=np.float32).tobytes()
+            p.stdin.write(struct.pack("<I", len(data)) + data)
+            p.stdin.flush()
+            ready, _, _ = select.select([p.stdout], [], [], timeout)
+            if not ready:
+                p.kill()
+                p.wait()
+                self.p = None
+                raise RuntimeError(f"Beat-This-Prozess antwortet nicht ({timeout:.0f} s), neu gestartet")
+            line = p.stdout.readline()
+        if not line:
+            raise RuntimeError("Beat-This-Prozess beendet")
+        r = json.loads(line)
+        return np.array(r["beats"]), np.array(r["downs"])
+
+
+LIVE = Worker(THREADS, 10)     # die „1“ beim Abspielen: 2 Kerne, alle REPEAT s
+SONG = Worker("1", 19)         # ganzes Lied nach dem Abspielen (liedkarte.py): 1 Kern, niedrigste Priorität
 
 
 def analyze(x):
-    """Ton (mono, 44,1 kHz) → (Schläge, „1“-Schläge) in Sekunden ab Beginn; im Worker-Prozess."""
-    with _LOCK:
-        p = _worker()
-        data = np.asarray(x, dtype=np.float32).tobytes()
-        p.stdin.write(struct.pack("<I", len(data)) + data)
-        p.stdin.flush()
-        ready, _, _ = select.select([p.stdout], [], [], TIMEOUT)
-        if not ready:
-            p.kill()
-            p.wait()
-            _PROC["p"] = None
-            raise RuntimeError(f"Beat-This-Prozess antwortet nicht ({TIMEOUT:.0f} s), neu gestartet")
-        line = p.stdout.readline()
-    if not line:
-        raise RuntimeError("Beat-This-Prozess beendet")
-    r = json.loads(line)
-    return np.array(r["beats"]), np.array(r["downs"])
+    """Ton (mono, 44,1 kHz) → (Schläge, „1“-Schläge) in Sekunden ab Beginn; im Live-Rechenprozess."""
+    return LIVE.analyze(x)
 
 
 def loop(engine):
@@ -108,8 +121,23 @@ def tempo(beats):
     if len(b) < 12:
         return None
     step = np.median(np.diff(b))
+    # Zusätzliche Schläge dazwischen (Beat This zählt einen Teil im doppelten Tempo) weglassen: Sie würden als
+    # ganze Schläge gezählt und das Tempo hochziehen (Another World: 154,7 statt 140 BPM, 28.11.2026)
+    keep = [b[0]]
+    for t in b[1:]:
+        if t - keep[-1] >= 0.7 * step:
+            keep.append(t)
+    b = np.array(keep)
+    if len(b) < 12:
+        return None
     idx = np.concatenate([[0], np.cumsum(np.maximum(1, np.round(np.diff(b) / step)))])
-    return round(60.0 / float(np.polyfit(idx, b, 1)[0]), 2)
+    slope, icept = np.polyfit(idx, b, 1)
+    for _ in range(2):          # Ausreißer (verrutschte Schläge, Stückgrenzen) weglassen und neu anpassen
+        ok = np.abs(b - (slope * idx + icept)) < 0.25 * step
+        if ok.sum() < 12:
+            break
+        slope, icept = np.polyfit(idx[ok], b[ok], 1)
+    return round(60.0 / float(slope), 2)
 
 
 def status():

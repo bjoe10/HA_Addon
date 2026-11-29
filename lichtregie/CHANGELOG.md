@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.12.0
+
+- **Ganzes Lied vermessen:** Läuft ein Lied (fast) ganz, hebt der Pi seinen Ton auf und lässt Beat This danach
+  in einem eigenen Rechenprozess mit 1 Kern und niedrigster Priorität über das ganze Lied laufen (in Stücken wie
+  live). Ergebnis: Tempo und „1“ aus dem ganzen Lied statt aus einzelnen 16‑s-Ausschnitten. Damit werden
+  Taktraster und Tempo für das nächste Abspielen gespeichert und die Liedkarte gerechnet. Am Mac ca. 30 s je
+  Lied, am Pi deutlich länger; die Lieder warten nacheinander (höchstens 3), die Show merkt davon nichts.
+- **Tempo-Rechnung robuster:** Zählte Beat This einen Teil im doppelten Tempo, zogen die zusätzlichen Schläge
+  das Tempo hoch (Another World 154,7 statt 140 BPM, In Your Arms 131,5 statt 121, Bless You 127 statt 122). Diese
+  Schläge und Ausreißer fallen jetzt heraus.
+- **Übersicht:** Unter Feinabstimmung → Liedkarte stehen die laufende Vermessung (Lied, Fortschritt, wie viele
+  warten), die zuletzt fertige Karte als Balken und aufklappbar alle gelernten Lieder. Läuft das Lied gerade
+  noch, nimmt die Show die fertige Karte sofort.
+- **Halbes/doppeltes Tempo:** Beat This sprang bei manchen Liedern zwischen ganzem und halbem Tempo (Streichholz:
+  136 ↔ 68 BPM). Jedes Mal startete die Show nach ~30 s neu, und beim nächsten Abspielen lief sie erst mit dem
+  falschen Tempo. Ein Sprung um den Faktor 2 gilt jetzt nur noch hin zum Tanzbereich (85–175 BPM).
+- **Liedkarte lernte nicht:** Der Mitschnitt wurde nur abgeschlossen, wenn die Show des nächsten Liedes mitzählte;
+  lief dasselbe Lied später noch einmal, wurde einfach weiter mitgeschnitten. Jetzt wird bei jedem Liedwechsel
+  und wenn ein Lied von vorn beginnt ausgewertet. Im Log steht „Liedkarte: lerne …“ und danach das Ergebnis.
+- Liedkarte gilt auch bei leicht anderem Tempo (bis 3 %, z. B. 136,1 statt 135,7 BPM) und wird nachgeladen,
+  sobald das Taktraster beim Abspielen steht.
+
 ## 0.11.1
 
 - **Fortschritt auf der Startseite:** Unter dem Lied ein Balken – mit Liedkarte in Abschnitten (Intro, Strophe,

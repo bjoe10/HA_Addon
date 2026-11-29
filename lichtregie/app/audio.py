@@ -73,6 +73,7 @@ class Analyzer:
         self.ring_n = 0
         self.tap = None                                        # Abgriff für die Aufnahme
         self.feat_tap = None                                   # Abgriff für die Liedkarte (Spektrum je Hop)
+        self.audio_tap = None                                  # Abgriff für die Liedkarte (Ton, ganzes Lied)
         self.rest = b""                                        # angefangener Stereo-Frame aus dem letzten Lesen
         self.inputs = deque(maxlen=4000)                       # (Zeit, Samples) je Lesen: Eingangsrate prüfen
         self.rate_cache = (0.0, None)                          # Eingangsrate, höchstens einmal pro Sekunde gerechnet
@@ -98,6 +99,12 @@ class Analyzer:
                 self.ring_n -= len(self.ring.popleft()[0])
         if self.tap is not None:
             self.tap(x, t_end)               # Aufnahme für die Fehlersuche (record.py)
+        if self.audio_tap is not None:
+            try:
+                self.audio_tap(x, t_end)     # Liedkarte: Ton des ganzen Liedes für Beat This
+            except Exception as err:         # die Liedkarte darf die Analyse nie stören
+                print(f"Liedkarte: Ton-Abgriff Fehler {err!r}", flush=True)
+                self.audio_tap = None
         self.data_at = t_end                     # Diagnose: kommen überhaupt Daten an (auch stumme)?
         self.feed(x, t_end)
 
