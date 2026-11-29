@@ -84,6 +84,7 @@ class Capture:
     def __init__(self):
         self.lock = threading.Lock()
         self.key = None
+        self.skip = None                          # Lied mit fertiger Karte aus dem ganzen Lied: nicht neu lernen
         self.acc = np.zeros(DIM, dtype=np.float64)   # nur der Audio-Thread schreibt hier
         self.acc_n = 0
         self.acc_t = 0.0
@@ -129,6 +130,17 @@ class Capture:
         """Von der Show je Bild: Lied, Zeit der Analyse, Liedposition dazu. Wechselt das Lied, wird das vorige
         ausgewertet (im Hintergrund)."""
         done = None
+        if key == self.skip:
+            return
+        if key != self.key and complete(key):
+            with self.lock:                       # Karte aus dem ganzen Lied ist schon da: das vorige Lied
+                done = self._take()               # abschließen, dieses nicht mitschneiden
+                self.key, self.skip = None, key
+            print(f"Liedkarte: „{key}“ ist schon vermessen, wird nicht neu gelernt", flush=True)
+            if done:
+                _analyze_later(done)
+            return
+        self.skip = None
         with self.lock:
             again = (key == self.key and pos is not None and self.last is not None and pos < 10.0
                      and self.last[1] > 60.0)            # dasselbe Lied läuft von vorn: neues Abspielen
@@ -159,6 +171,8 @@ class Capture:
         with self.lock:
             if self.key == key:
                 self.key = "#verworfen"
+            if self.skip == key:
+                self.skip = None
 
     def _take(self):
         if not self.key or self.key.startswith("#"):
@@ -538,7 +552,10 @@ def _analyze(cap):
                 STATE["rechnet"] = None
             print(f"Liedkarte {cap['key']}: {why_grid}", flush=True)
             if grid:
-                raster.save(cap["key"], grid["bpm"], grid["shift"], grid["hand"])
+                # Zählung = Position · Tempo / 60 + Versatz (Einstellung) + shift: Versatz herausrechnen
+                from settings import SETTINGS as S
+                raster.save(cap["key"], grid["bpm"], grid["shift"] - (0.0 if grid["hand"] else S["offset"]),
+                            grid["hand"], ganz=not grid["hand"])
                 if HOOKS["tempo"]:
                     HOOKS["tempo"](cap["key"], grid["bpm"])
         cap["sound"] = None                       # Ton wird nicht mehr gebraucht
@@ -584,6 +601,12 @@ def delete(key):
 
 def get(key):
     return jsonfile.load(FILE).get(key)
+
+
+def complete(key):
+    """Hat das Lied schon eine Karte aus dem ganzen Lied (Tempo und „1“ von Beat This über alles)?"""
+    k = get(key)
+    return bool(k and k.get("ganz"))
 
 
 _OVERVIEW = {"mtime": None, "data": []}

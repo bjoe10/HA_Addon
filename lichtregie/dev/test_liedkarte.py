@@ -108,6 +108,17 @@ def test_shift_and_seek():
         cap.tick("A|Lied", 1000.0 + t, float(t), BPM, 120.0)
     cap.tick("A|Lied", 1121.0, 0.5, BPM, 120.0)
     assert len(done) == 1 and done[0]["key"] == "A|Lied" and cap.key == "A|Lied", done
+    # fertig vermessenes Lied wird nicht neu gelernt; nach „neu lernen“ wieder
+    liedkarte.save("V|Fertig", {"bpm": BPM, "shift": 0.0, "abschnitte": [], "ganz": True})
+    cap.tick("V|Fertig", 1200.0, 1.0, BPM, 120.0)
+    assert cap.key is None and cap.skip == "V|Fertig" and len(done) == 2, (cap.key, done)
+    cap.tick("V|Fertig", 1201.0, 2.0, BPM, 120.0)
+    assert cap.key is None
+    liedkarte.CAP = cap
+    liedkarte.delete("V|Fertig")
+    cap.tick("V|Fertig", 1202.0, 3.0, BPM, 120.0)
+    assert cap.key == "V|Fertig"
+    liedkarte.CAP = liedkarte.Capture()
     liedkarte._analyze_later = lambda c: liedkarte._analyze(c)
     print("Raster, Spulen und Wiederholung ok")
 

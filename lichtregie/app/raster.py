@@ -23,10 +23,13 @@ def get(key, bpm):
     return r
 
 
-def save(key, bpm, shift, hand=False):
+def save(key, bpm, shift, hand=False, ganz=False):
+    """ganz = aus Beat This über das ganze Lied (liedkarte.py): gilt als sicher, das Abspielen überschreibt es nicht."""
     data = jsonfile.load(FILE)
     old = data.get(key)
     new = {"bpm": round(float(bpm), 3), "shift": round(float(shift), 3), "hand": bool(hand)}
+    if ganz:
+        new["ganz"] = True
     if old != new:
         data[key] = new
         jsonfile.save(FILE, data)

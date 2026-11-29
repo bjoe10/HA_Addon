@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.2
+
+- **„1“ sitzt beim zweiten Abspielen sofort:** Das Raster aus dem ganzen Lied (Beat This über das ganze Lied) gilt
+  als sicher. Bisher verschob Beat This live die „1“ am Liedanfang wieder (16‑s-Ausschnitte sind dort oft
+  mehrdeutig), und das Abspielen überschrieb das Raster aus dem ganzen Lied. Anzeige: „1“ aus dem ganzen Lied.
+  Von Hand gesetzt gilt weiterhin vor allem anderen.
+- Phasen-Versatz (Einstellung) wird bei Raster und Liedkarte richtig herausgerechnet.
+- Lieder, die schon als Ganzes vermessen sind, werden nicht bei jedem Abspielen neu gerechnet (spart Rechenzeit);
+  „Karte für dieses Lied neu lernen“ erzwingt es. Karten von vor 0.12.0 werden einmal nachgeholt.
+
 ## 0.12.1
 
 - Beat This (live und ganzes Lied) rechnet nur noch auf 2 der 4 Kerne. Während ein ganzes Lied vermessen wurde,

@@ -50,6 +50,7 @@ class BeatCounter:
         self.bar_manual = False       # „1“ von Hand gesetzt: kein automatischer Takt-Anker mehr
         self.bar_model = False        # „1“ aus Beat This (hat Vorrang vor dem Klangwechsel)
         self.bar_saved = False        # „1“ und Phrase aus dem gespeicherten Raster (raster.py)
+        self.bar_whole = False        # … und das Raster kommt aus dem ganzen Lied: Beat This live verschiebt die „1“ nicht
         self.model_share = 0.0
 
     def shift(self, s, now, why="von Hand"):
@@ -57,16 +58,19 @@ class BeatCounter:
         self.bar_manual = True
         self._shift(int(s), now, why)
 
-    def load_saved(self, shift, hand=False, now=0.0):
-        """Gespeichertes Raster: Zählung = Position · Tempo / 60 + shift, „1“ und Phrase stehen damit fest."""
+    def load_saved(self, shift, hand=False, now=0.0, whole=False):
+        """Gespeichertes Raster: Zählung = Position · Tempo / 60 + shift, „1“ und Phrase stehen damit fest.
+        whole = aus Beat This über das ganze Lied: sicherer als die 16‑s-Ausschnitte live (gerade am Liedanfang ist
+        die „1“ dort oft mehrdeutig), deshalb verschiebt Beat This live sie nicht mehr."""
         self.offset = float(shift)
         self.bar_locked = self.bar_saved = True
         self.bar_manual = bool(hand)
-        self.events.append((now, "Raster aus dem Speicher"))
+        self.bar_whole = bool(whole)
+        self.events.append((now, "Raster aus dem ganzen Lied" if whole else "Raster aus dem Speicher"))
 
     def bar_info(self):
         """Für die Anzeige: woher die „1“ kommt und wie deutlich sie ist."""
-        source = ("von Hand" if self.bar_manual else "Beat This" if self.bar_model
+        source = ("von Hand" if self.bar_manual else "ganzes Lied" if self.bar_whole else "Beat This" if self.bar_model
                   else "gespeichert" if self.bar_saved else "geschätzt")
         return {"quelle": source, "deutlich": round(self.model_share, 2)}
 
@@ -76,7 +80,7 @@ class BeatCounter:
         Mit `beats` (Schläge des Modells) wird vom letzten Modell-Schlag aus in Modell-Schlägen zurückgezählt:
         unabhängig davon, ob das Tempo aus der Datenbank genau stimmt (bei 1 % daneben sind 30 s schon fast ein
         Schlag). Nur „1“-Schläge aus diesem Lied (ab dem Start dieser Zählung) zählen."""
-        if self.bar_manual or self.last_b is None or not downs:
+        if self.bar_manual or self.bar_whole or self.last_b is None or not downs:
             return 0
         beat = 60.0 / bpm
         downs = [t for t in downs if t >= (self.first_t or 0.0) + 1.0]
