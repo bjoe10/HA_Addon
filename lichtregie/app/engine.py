@@ -144,6 +144,8 @@ def _show_loop(prof, t0, stop):
     frame_times = deque(maxlen=600)
     seeks = LIVE["seeks"]
     last_sound = started
+    pos_state = {"total": prof["beats_total"]}     # Liedlänge in Schlägen, solange die Position bekannt ist
+    song_known = False
     lamps.LIVE_AT["fn"] = (lambda t, bpm_: AUDIO.live(t, bpm_)) if AUDIO is not None else None
     seen_model = downbeat.STATE["letzte"]
     prev_model = None                  # Tempo der vorigen Messung von Beat This (für die Bestätigung)
@@ -186,6 +188,16 @@ def _show_loop(prof, t0, stop):
             counter.shift(n, t_a, "von Hand")
         blackout = now - started < BLACKOUT_SEC
         pos = song_position()
+        # Position unbekannt (AirPlay rechnet nach Neustart/Zurückspulen im selben Lied noch mit dem alten Anfang und
+        # liegt „hinter dem Liedende“): Liedlänge nicht mehr verwenden. Sonst zählte die Show über das Ende hinaus und
+        # blieb im Outro stehen, Köpfe atmen, Laser aus (Enth E Nd, 01.12.2026). Weiter mit Takt aus dem Ton
+        if pos is None and song_known and "total" in pos_state:
+            if prof["beats_total"] is not None:
+                print("Liedposition von AirPlay fehlt: Show läuft ohne Liedende weiter", flush=True)
+            prof["beats_total"] = None
+        elif pos is not None:
+            song_known = True
+            prof["beats_total"] = pos_state["total"]
         b = (pos if pos is not None else now - t0) * bpm / 60.0 + SETTINGS["offset"]
         b_pos = b
         live = None

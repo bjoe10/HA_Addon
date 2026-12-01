@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.6
+
+- **Show bleibt nicht mehr im Outro hängen:** Nach Neustart oder Zurückspulen im selben Lied rechnete AirPlay noch mit
+  dem alten Liedanfang, die Position lag „hinter dem Liedende“ und fehlte. Die Show zählte dann über das Ende hinaus
+  und blieb im Outro stehen (Köpfe atmen über dem TV, Laser aus). Fehlt die Position, nachdem sie schon bekannt war,
+  läuft die Show jetzt ohne Liedende mit dem Takt aus dem Ton weiter (Hinweis im Log).
+
 ## 0.13.5
 
 - **Liedkarte, ruhige Strophe nur im Vergleich:** Eine Strophe gilt nur noch als ruhig (Köpfe atmen, halbes Tempo),
