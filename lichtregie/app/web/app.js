@@ -567,6 +567,36 @@ function showLaser(l) {
   }
 }
 
+// --- Technik: Art-Net-Empfänger (nur abfragen, solange aufgeklappt) ------------------------------------
+function nodeText(r) {
+  if (!r.erreichbar) return `${r.name}: nicht erreichbar (aus?)`;
+  let t = `${r.name}: Empfänger ${r.fps} Bilder/s`;
+  if (r.gesendet_s != null) t += `, gesendet ${r.gesendet_s}/s, angekommen ${r.empfangen_s}/s`
+    + (r.verlust != null ? `, Verlust ${Math.max(0, r.verlust)} %` : '');
+  if (r.neustart) t += ', neu gestartet';
+  return t + ` · läuft seit ${Math.round(r.laufzeit / 60)} min`;
+}
+setInterval(() => {
+  if (!$('technik').open || $('technik').closest('main').hidden) return;
+  api('api/empfaenger').then(rows => { $('nodestat').innerHTML = rows.map(r => esc(nodeText(r))).join('<br>'); })
+    .catch(() => {});
+}, 5000);
+
+// --- Einrichten: Kopf-Test -----------------------------------------------------------------------------
+let ktest = null;
+function showKtest(d) {
+  if (!d) return;
+  ktest = d;
+  $('ktOn').classList.toggle('on', d.an);
+  $('ktBlink').classList.toggle('on', d.blinken);
+  for (const el of all('button[data-umlauf]')) el.classList.toggle('on', d.umlauf === +el.dataset.umlauf);
+}
+function kt(body) { return api('api/kopftest', body).then(showKtest); }
+$('ktOn').addEventListener('click', () => kt({an: !(ktest && ktest.an)}));
+$('ktBlink').addEventListener('click', () => kt({blinken: !(ktest && ktest.blinken)}));
+for (const el of all('button[data-umlauf]')) el.addEventListener('click', () => kt({umlauf: +el.dataset.umlauf}));
+api('api/kopftest').then(showKtest).catch(() => {});
+
 // --- Einrichten: Laser-Test ----------------------------------------------------------------------------
 let ltest = null;
 const NOTE_NAMES = {gut: 'gut', mittel: 'geht so', raus: 'raus'};

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.3
+
+- **Kopf-Test** (Einrichten): Beide Köpfe fahren gleichmäßig einen Kreis um die TV-Mitte (2, 4 oder 8 s je Runde) und
+  blinken viermal pro Sekunde. Ein Hänger zeigt sich als Stehenbleiben mit Sprung oder als verspätetes Blinken.
+- **Köpfe: 40 oder 25 Bilder/s** (Einstellung `kopf_fps`, gilt auch für die Show; Standard 40). Die Messung
+  „Senden“ zählt jetzt die Sendungen an die Köpfe.
+- **Art-Net-Empfänger** unter Technik: Die ESP-Empfänger werden abgefragt (nur solange Technik aufgeklappt ist) und
+  zeigen Bildrate, gesendete und angekommene Pakete pro Sekunde, Verlust und Neustarts.
+
 ## 0.13.2
 
 - **Scanner** (nach dem Laser-Test): Beide nutzen den Strich, der am Laser senkrecht steht; für hoch/runter liegt er

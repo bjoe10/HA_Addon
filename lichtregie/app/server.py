@@ -20,6 +20,8 @@ import ha
 import heads
 import lamps
 import laser
+import kopftest
+import nodes
 import lasertest
 import downbeat
 import party
@@ -42,7 +44,8 @@ def sending(now=None):
     Steckdosen der Köpfe und des Lasers aus, und es gibt nichts zu steuern."""
     now = time.time() if now is None else now
     return ((party.PARTY["on"] or now - party.PARTY["since"] < AFTER_STOP
-             or now - MANUAL["at"] < MANUAL_SEC or lasertest.active()) and not party.booting(now))
+             or now - MANUAL["at"] < MANUAL_SEC or lasertest.active() or kopftest.active())
+            and not party.booting(now))
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/index.html": ("index.html", "text/html; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -66,11 +69,12 @@ def sender(stop):
             sock.setblocking(False)
         try:
             sock.sendto(artdmx(universe, data, seq), (node, ART_PORT))
+            nodes.SENT[node] = nodes.SENT.get(node, 0) + 1
         except OSError:                  # BlockingIOError (Puffer voll), Host nicht erreichbar
             DROPPED[node] = DROPPED.get(node, 0) + 1
 
     seq = 1
-    laser_at = 0.0            # letzte Sendung an den Laser
+    laser_at = heads_at = 0.0  # letzte Sendung an den Laser bzw. die Köpfe
     laser_off = 0             # nach dem Abschalten des Lasers in der Oberfläche noch so viele Bilder „aus“ senden
     while not stop.is_set():
         heads.FRAME.wait(1.0 / FPS)
@@ -78,12 +82,15 @@ def sender(stop):
         if not sending():
             laser_off = 0
             continue
-        SENT.append(time.time())
-        record.sent(SENT[-1])
-        for k, head in heads.HEADS.items():
-            with head.lock:
-                data = bytes(head.buf)
-            send(data, config.UNIVERSE[k], config.NODES[k])
+        # Köpfe mit höchstens kopf_fps Bildern/s (40 oder 25), gesendet wird das jeweils neueste
+        if time.monotonic() - heads_at >= 1.0 / SETTINGS["kopf_fps"] - 0.003:
+            heads_at = time.monotonic()
+            SENT.append(time.time())           # Messung der Ruckler: Sendungen an die Köpfe
+            record.sent(SENT[-1])
+            for k, head in heads.HEADS.items():
+                with head.lock:
+                    data = bytes(head.buf)
+                send(data, config.UNIVERSE[k], config.NODES[k])
         on = SETTINGS["laser"] or lasertest.active()
         if on or laser_off > 0:
             # Nur senden, wenn freigegeben (oder im Laser-Test); sonst behält HA den Laser. Beim Abschalten noch 1 s
@@ -182,6 +189,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(status())
         elif self.path == "/api/lasertest":
             self._json(lasertest.status())
+        elif self.path == "/api/kopftest":
+            self._json(kopftest.status())
+        elif self.path == "/api/empfaenger":   # Art-Net-Empfänger abfragen (Technik aufgeklappt)
+            self._json(nodes.status())
         elif self.path.startswith("/aufnahme/"):      # Aufnahme herunterladen
             data = record.read(self.path.rsplit("/", 1)[1])
             if data is None:
@@ -263,6 +274,8 @@ class Handler(BaseHTTPRequestHandler):
                 lasertest.rate(body.get("key"), body["note"])
                 body = {}
             self._json(lasertest.control(body))
+        elif self.path == "/api/kopftest":     # Kopf-Test: Kreis an der Wand, Blinken
+            self._json(kopftest.control(body))
         elif self.path == "/api/laser_power":
             ok = bool(config.LASER_SWITCH) and ha.call(
                 "switch", "turn_on" if body.get("on") else "turn_off", {"entity_id": config.LASER_SWITCH})
@@ -284,6 +297,7 @@ def main():
     threading.Thread(target=engine.idle_loop, daemon=True).start()
     lasertest.load()
     threading.Thread(target=lasertest.loop, daemon=True).start()
+    threading.Thread(target=kopftest.loop, daemon=True).start()
     if engine.AUDIO is not None:
         engine.AUDIO.tap = record.tap
         threading.Thread(target=downbeat.loop, args=(engine,), daemon=True).start()

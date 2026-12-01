@@ -237,6 +237,24 @@
  </section>
 
  <section class="card">
+  <h2>Kopf-Test</h2>
+  <div class="switches one"><button class="sw" id="ktOn">Kopf-Test</button></div>
+  <div class="switches">
+   <button class="sw" data-choice="kopf_fps" data-value="40">40 Bilder/s</button>
+   <button class="sw" data-choice="kopf_fps" data-value="25">25 Bilder/s</button>
+  </div>
+  <div class="switches three">
+   <button class="sw" data-umlauf="2">Kreis 2 s</button>
+   <button class="sw" data-umlauf="4">Kreis 4 s</button>
+   <button class="sw" data-umlauf="8">Kreis 8 s</button>
+  </div>
+  <div class="switches one"><button class="sw" id="ktBlink">Blinken</button></div>
+  <p class="hint">Beide Köpfe fahren gleichmäßig einen Kreis um die TV-Mitte und blinken viermal pro Sekunde. Bleibt
+   der Kreis kurz stehen und springt, oder kommt ein Blinken zu spät, hängt der Empfänger. 40 und 25 Bilder/s
+   vergleichen; die Einstellung gilt auch für die Show. Die Köpfe brauchen Strom: Party an (ohne Musik reicht).</p>
+ </section>
+
+ <section class="card">
   <h2>Laser-Test</h2>
   <div class="switches one"><button class="sw" id="ltOn">Laser-Test</button></div>
   <p class="status" id="ltStat">–</p>
@@ -320,6 +338,8 @@
   <details id="technik">
    <summary>Technik und Fehlersuche</summary>
    <p class="status" id="technikstat">–</p>
+   <p class="label">Art-Net-Empfänger</p>
+   <p class="status" id="nodestat">–</p>
    <p class="status" id="lampstat">–</p>
    <p class="label">Aufnahme</p>
    <p class="status" id="recstat">–</p>

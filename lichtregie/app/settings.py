@@ -37,6 +37,8 @@ SETTINGS = {
     # Laser: Senden an/aus, Schutzgrenzen, Ruhepunkt über dem TV (auf dem TV sieht man ihn schlecht)
     "laser": True, "laser_ud_min": 42, "laser_ud_max": 86, "laser_lr_min": 39, "laser_lr_max": 90,
     "laser_ud_mitte": 76,
+    # Bilder pro Sekunde an die Köpfe (die Show rechnet mit 40; 25, falls ihr Empfänger nicht mehr schafft)
+    "kopf_fps": 40,
 }
 FILE = config.DATA / "settings.json"
 _saved = jsonfile.load(FILE)
@@ -64,7 +66,7 @@ RULES = {
     "ton_vorlauf": (float, 0.0, 3.0), "lampen_vorlauf": (float, 0.0, 2.0),
     "lampen_decke": (int, 0, 150), "lampen_vitrine": (int, 0, 150),
     "laser_ud_min": (int, 0, 255), "laser_ud_max": (int, 0, 255), "laser_lr_min": (int, 0, 255),
-    "laser_lr_max": (int, 0, 255), "laser_ud_mitte": (int, 0, 255),
+    "laser_lr_max": (int, 0, 255), "laser_ud_mitte": (int, 0, 255), "kopf_fps": (int, 25, 40),
 }
 
 

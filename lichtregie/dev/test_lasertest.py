@@ -9,6 +9,8 @@ import numpy as np
 
 os.environ["LICHTREGIE_DATA"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+import heads  # noqa: E402
+import kopftest  # noqa: E402
 import lasertest  # noqa: E402
 import show  # noqa: E402
 
@@ -66,7 +68,26 @@ def test_rating_removes():
     print("Laser-Test: Bewertung „raus“ nimmt Programme aus der Show")
 
 
+def test_kopftest():
+    """Kopf-Test: Köpfe fahren gleichmäßig (kein Sprung zwischen zwei Bildern), blinken im Takt."""
+    kopftest.control({"an": True, "umlauf": 4})
+    last, hells = {}, []
+    for i in range(400):
+        kopftest.frame(i * 0.025)
+        for k in heads.HEADS:
+            pt = (heads.STATE[k]["pan"], heads.STATE[k]["tilt"])
+            if k in last:
+                assert abs(pt[0] - last[k][0]) < 2500 and abs(pt[1] - last[k][1]) < 2500, (i, k, pt, last[k])
+            last[k] = pt
+        hells.append(heads.STATE[1]["hell"])
+    assert hells.count(255) and hells.count(kopftest.DIM)
+    kopftest.control({"an": False})
+    assert all(heads.STATE[k]["hell"] == 0 for k in heads.HEADS)
+    print("Kopf-Test: Kreis ohne Sprünge, Blinken")
+
+
 if __name__ == "__main__":
+    test_kopftest()
     test_all_programs()
     test_rating_removes()
     print("Laser-Test: alle Tests ok")

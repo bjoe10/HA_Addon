@@ -11,6 +11,7 @@ import jsonfile
 import heads
 import lamps
 import laser
+import kopftest
 import lasertest
 import downbeat
 import liedkarte
@@ -279,6 +280,8 @@ def _show_loop(prof, t0, stop):
                                (120 if k == 1 and flash else show.MIN_DIM)} for k in (1, 2)}
             info, live = "Takt-Test", None
         for k, v in out.items():
+            if kopftest.active():              # Kopf-Test hat die Köpfe
+                break
             pan, tilt = aim(k, v)
             hell, strobe = v["hell"], v["strobe"]
             if live and hell > 0:   # Live-Pegel hebt und senkt die Helligkeit leicht
@@ -378,7 +381,7 @@ def idle_loop():
     was_idle = False
     while True:
         time.sleep(0.05)
-        idle = IDLE["on"] and BEAT["stop"] is None and not SETTINGS["takttest"]
+        idle = IDLE["on"] and BEAT["stop"] is None and not SETTINGS["takttest"] and not kopftest.active()
         if not idle:
             was_idle = False
             continue
