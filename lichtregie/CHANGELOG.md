@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.13.0
+
+- **Laser-Programme:** Je Liedteil und Phrase wählt der Laser (fest je Lied) ein Programm; das bisherige Verhalten
+  ist eins davon. Leitidee: Ruck statt Fluss, gekoppelte Kanäle, Dunkel als Mittel.
+  - Intro: Sonnenaufgang (Halbkreis steigt zur Mitte), Herzschlag (kleiner Kreis blitzt auf der „1“ auf).
+  - Strophe/Motiv: Uhrzeiger-Ticker (springt je Schlag eine Stufe), Formfamilie (verwandelt sich je Schlag),
+    Münzwurf (dreht sich nur auf der „1“ einmal um), Quetschen, Pfeil-Ping-Pong (links auf 2, rechts auf 4),
+    Laser folgt dem Kopf an der TV-Wand einen Schlag später.
+  - Aufbau: Rakete (Pfeil klettert Takt für Takt hoch), beschleunigendes Blinken, Spirale nach innen.
+  - Höhepunkt/Drop: Vier-Ecken-Schuss, Symbol-Stakkato; mit Nebel Lichttunnel und Scheibenwischer.
+  - Break: Pendel, Sternenstaub. Outro: Herz in den letzten 2 Takten, verglüht.
+  - Übergänge: Kipp-Wechsel (Formwechsel als Münzdrehung), Wischblende am Phrasenende.
+  - Wechselspiel Köpfe ↔ Laser je Lied taktweise oder auf dem Backbeat (Laser auf 2 und 4).
+  - Spiegelwerte für „Kante“ (31) und „gespiegelt“ (63) sind geschätzt (Quetschen, Ping-Pong); nach dem Messen
+    in `show.py` anpassen (`L_EDGE`, `L_MIRROR`).
+- **Laser abwechslungsreicher:** Je Lied drei Hauptformen, zwei Linien/Wellen, zwei Symbole und zwei Mischfarben
+  statt je einer (bisher lief oft nur eine Welle, die sich drehte). Die Form wechselt jede halbe Phrase, im
+  Höhepunkt mit dem Takt; im Break abwechselnd die wandernde Linie und eine langsam drehende, gestrichelte Form
+  im Kreis; neue Bahn „Kreis“. Das Thema bleibt je Lied fest.
+- **Laser-Scanner:** Ein Strich in voller Länge fährt über die ganze freigegebene Breite (senkrechter Strich) oder
+  Höhe (waagerechter Strich), einmal hin und zurück je Takt. Im Höhepunkt jede zweite Phrase (Richtung wechselt
+  alle 2 Takte), dazu in manchen Szenen eines Liedes.
+
 ## 0.12.5
 
 - **Show stürzte ab, Köpfe blieben stehen:** Antwortete Beat This ohne Tempo (zu wenige Schläge erkannt), brach

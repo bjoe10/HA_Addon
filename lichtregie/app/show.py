@@ -394,6 +394,7 @@ def profile(track_id, info, duration=None, nebel=False, variant=0):
         "scenes": scenes, "order": order, "refrain": refrain,
     }
     prof["laser"] = laser_theme(rng, stage)   # nach allen anderen Zufallswerten: Kopf-Themen bleiben gleich
+    prof["nebel"] = bool(nebel)
     # Lampen wechseln alle 8 oder 16 Takte (ruhige Lieder eher seltener); eigener Zufall, Themen bleiben gleich
     lrng = random.Random(seed ^ 0x1A3)
     prof["lamp_beats"] = 64 if lrng.random() < (0.7 if stage == "ruhig" else 0.35) else 32
@@ -432,7 +433,7 @@ def look(prof, b, live=None):
     st = {"teil": "Szene", "scene": None, "motiv": False, "scale": 1.0, "tempo": 1.0,
           "dim": None, "rel": None, "farbe": None, "gobo": None, "strobe": False, "var": "",
           "umkehr": None, "sammeln": 0.0, "faecher": None, "blackout": False, "wechsel": False, "left": None,
-          "g": None, "quelle": "geschätzt", "abschnitt": None}   # quelle: Karte, Ton (Break/Drop aus der Analyse) oder geschätzt
+          "g": None, "quelle": "geschätzt", "abschnitt": None, "rise": 0.0}   # quelle: Karte, Ton (Break/Drop aus der Analyse) oder geschätzt
     # Liedkarte (Lichtregie 2, liedkarte.py): Abschnitte aus der Strukturanalyse vom letzten Abspielen
     karte = prof.get("karte")
     sec = section_at(karte, b) if karte else None
@@ -496,6 +497,7 @@ def look(prof, b, live=None):
         return st
     if peaks and ph % 4 == 2 and in_ph >= PHRASE - 2 * BAR:     # Aufbau vor dem Höhepunkt
         rise = (in_ph - (PHRASE - 2 * BAR)) / (2 * BAR)
+        st["rise"] = rise
         st.update(teil="Aufbau", scale=0.8 + 0.2 * rise, dim="puls" if rise < 0.5 else "doppel",
                   gobo="zittern1" if scene["gobo"] != "offen" else None,
                   strobe=PHRASE - 2 <= in_ph < PHRASE - 1,   # Blitz kurz vor dem Höhepunkt
@@ -553,7 +555,8 @@ def _look_map(prof, b, st, karte, i, loud, luck):
         # Erster Takt: die Spots fächern aus der Mitte auf
         n_ph = int(into // PHRASE)
         st.update(scene=prof["refrain"] if n_ph % 2 == 0 else prof.get("refrain2", prof["refrain"]),
-                  farbe="split", wechsel=n_ph % 3 == 2, faecher=into / BAR if into < BAR else None)
+                  farbe="split", wechsel=(("schlag" if prof["seed"] % 2 else "takt") if n_ph % 3 == 2 else False),
+                  faecher=into / BAR if into < BAR else None)
         if cur["name"] == "Drop":
             st.update(teil="Drop", gobo="zittern3" if prof["stage"] != "ruhig" else "zittern1", strobe=into < 1.0)
             return st
@@ -569,6 +572,7 @@ def _look_map(prof, b, st, karte, i, loud, luck):
         # Aufbau aus der Karte (Lautstärke steigt bis zum Höhepunkt): schneller, größer, Puls wird zum Doppelpuls,
         # Blitz auf dem letzten Schlag vor dem Höhepunkt
         rise = min(1.0, (b - up) / (cur["bis"] - up))
+        st["rise"] = rise
         left = cur["bis"] - b
         # Spots sammeln sich über dem TV, letzter halber Schlag dunkel: der Drop schlägt ein
         st.update(teil="Aufbau", scale=0.7 + 0.3 * rise, tempo=0.5 + 1.5 * rise,
@@ -585,6 +589,7 @@ def _look_map(prof, b, st, karte, i, loud, luck):
     left = cur["bis"] - b
     if nxt is not None and nxt["name"] in PEAK_NAMES and left <= 2 * BAR and cur["bis"] - cur["von"] > 2 * BAR:
         rise = 1.0 - left / (2 * BAR)                                          # Aufbau vor dem Höhepunkt
+        st["rise"] = rise
         st.update(teil="Aufbau", scale=0.8 + 0.2 * rise, dim="puls" if rise < 0.5 else "doppel",
                   gobo="zittern1" if scene["gobo"] != "offen" else None, strobe=1.0 < left <= 2.0,
                   sammeln=0.6 * rise, left=left)
@@ -702,7 +707,7 @@ def frame(prof, b, b_move=None, strobe_on=True, tempo=1.0, live=None, locked=Fal
     for k in (1, 2):
         farbe, gobo = wheels[k]
         level = 0.0 if dark or st["blackout"] else dimmer(pattern, b, k, deep=locked) * st["scale"]
-        if st["wechsel"] and int(b // BAR) % 2 == 1:
+        if st["wechsel"] and not laser_turn(st, b):
             level *= 0.3                   # Wechselspiel: in diesem Takt hat der Laser die Bühne
         if farbe != 0 and level > 0:   # Farbfilter schlucken Licht: Absenkungen bei Farbe abschwächen
             level = 1.0 - (1.0 - level) * (0.9 if locked else 0.7)
@@ -885,13 +890,14 @@ L_SHAPES = {
     "symbol": [43, 79, 87, 122, 132, 152, 201, 207, 231, 238],
 }
 L_COUNTDOWN = [92, 113, 116]                    # 3, 2, 1
+L_SCAN = {"h": 13, "v": 17}                     # senkrechter Strich fährt seitwärts, waagerechter hoch/runter
 L_COLOR = {0: 0, 17: 112, 22: 93, 36: 75, 44: 93, 54: 112, 64: 64, 73: 121}   # Kopffarbe → Laserfarbe
 L_MIX = [0, 21, 30, 35, 47, 57]                 # Mischungen für Höhepunkt und Drop
 L_ROTS = {"ruhig": ["aufrecht", "langsam", "langsam"], "mittel": ["aufrecht", "langsam", "takt", "wackeln"],
           "druckvoll": ["takt", "wackeln", "schlag", "langsam"]}
 L_FLIPS = {"ruhig": ["aus"], "mittel": ["aus", "aus", "h", "v"], "druckvoll": ["aus", "h", "v", "h"]}
-L_POS = {"ruhig": ["mitte", "acht"], "mittel": ["mitte", "acht", "sprung"],
-         "druckvoll": ["acht", "sprung", "sprung", "mitte"]}
+L_POS = {"ruhig": ["mitte", "acht", "kreis"], "mittel": ["mitte", "acht", "sprung", "kreis"],
+         "druckvoll": ["acht", "sprung", "sprung", "mitte", "kreis"]}
 L_SIZE = {"ruhig": (30, 45), "mittel": (18, 35), "druckvoll": (8, 28)}
 # Rolle des Lasers je Lied mit Gewicht nach Stimmung: aus / nur Höhepunkte / jede zweite Phrase / durchgehend
 L_ROLES = {"aus": {"ruhig": 6, "mittel": 25, "druckvoll": 10},
@@ -919,11 +925,19 @@ def laser_theme(rng, stage):
     """Laser-Thema je Lied: Hauptform, Nebenform, Gag-Symbol und drei Laser-Szenen."""
     scenes = [{"shape": rng.choice(["haupt", "haupt", "neben"]), "rot": rng.choice(L_ROTS[stage]),
                "flip": rng.choice(L_FLIPS[stage]), "pos": rng.choice(L_POS[stage]),
-               "size": rng.randint(*L_SIZE[stage]), "dots": rng.choice(["normal", "normal", "gestrichelt"])}
+               "size": rng.randint(*L_SIZE[stage]), "dots": rng.choice(["normal", "normal", "gestrichelt"]),
+               "scan": rng.choice([None, None, "h", "v"])}          # Scanner: Strich fährt über die ganze Wand
               for _ in range(3)]
-    return {"haupt": rng.choice(L_SHAPES["flaeche"] + L_SHAPES["stern"]),
-            "neben": rng.choice(L_SHAPES["linie"] + L_SHAPES["welle"]),
-            "gag": rng.choice(L_SHAPES["symbol"]), "mix": rng.choice(L_MIX), "scenes": scenes}
+    # Je Lied mehrere Formen (bis 0.12.5 je eine: dann lief oft nur eine Welle, die sich drehte, 01.12.2026)
+    return {"haupt": rng.sample(L_SHAPES["flaeche"] + L_SHAPES["stern"], 3),
+            "neben": rng.sample(L_SHAPES["linie"] + L_SHAPES["welle"], 2),
+            "gag": rng.sample(L_SHAPES["symbol"], 2), "mix": rng.sample(L_MIX, 2), "scenes": scenes}
+
+
+def _pick(lt, kind, i):
+    """Form aus dem Vorrat des Liedes (Liste; ältere Themen hatten nur eine Form)."""
+    v = lt[kind]
+    return v[i % len(v)] if isinstance(v, list) else v
 
 
 def laser_frame(prof, b, live=None, locked=False):
@@ -931,9 +945,9 @@ def laser_frame(prof, b, live=None, locked=False):
     Schutzgrenzen ab. Alle anderen Werte sind DMX-Werte in den gemessenen Bereichen."""
     st = look(prof, b, live)
     teil = st["teil"]
-    # Blackout vor dem Drop; im Wechselspiel gehört jeder zweite Takt den Köpfen
+    # Blackout vor dem Drop; im Wechselspiel gehört jeder zweite Takt (oder Schlag 1 und 3) den Köpfen
     if (not laser_on(prof, teil, b) or st["blackout"]
-            or (st["wechsel"] and int(b // BAR) % 2 == 0)):
+            or (st["wechsel"] and not laser_turn(st, b))):
         return {"mode": 0, "pos": (0.0, 0.0), "teil": teil}
     lt = prof["laser"]
     ph = int(b // PHRASE)
@@ -946,18 +960,33 @@ def laser_frame(prof, b, live=None, locked=False):
         ls = {"shape": "haupt", "rot": "langsam", "flip": "aus", "pos": "mitte", "size": 40, "dots": "normal"}
     elif teil == "Outro":
         ls = {"shape": "haupt", "rot": "langsam", "flip": "aus", "pos": "mitte", "size": 50, "dots": "gestrichelt"}
-    elif teil == "Break":                          # eine Linie wandert langsam hoch und runter (Fläche im Nebel)
+    elif teil == "Break" and ph % 2 == 0:          # eine Linie wandert langsam hoch und runter (Fläche im Nebel)
         ls = dict(ls, shape="neben", rot="aufrecht", flip="aus", pos="welle", size=20, dots="gestrichelt")
+    elif teil == "Break":                          # … oder eine Form dreht sich langsam, gestrichelt, im Kreis
+        ls = dict(ls, shape="haupt", rot="langsam", flip="aus", pos="kreis", size=38, dots="gestrichelt")
     elif teil in ("Drop", "Höhepunkt"):
         ls = dict(ls, shape="haupt", rot="schlag" if prof["stage"] == "druckvoll" else "takt",
                   flip="h", pos="sprung", size=10, dots="normal")
-    shape = lt[ls["shape"]]
+    # Form wechselt jede halbe Phrase durch den Vorrat des Liedes (Gruppe der Liedkarte verschiebt den Anfang)
+    half = 2 * ph + int(in_ph // (PHRASE / 2)) + (st["g"] or 0)
+    shape = _pick(lt, ls["shape"], half)
     if teil == "Motiv" and ph % 2 == 1:
-        shape = lt["gag"]                          # jede zweite Phrase beginnt mit dem Gag-Symbol
+        shape = _pick(lt, "gag", ph // 2)          # jede zweite Phrase beginnt mit einem Gag-Symbol
     if teil in ("Drop", "Höhepunkt"):              # Form wechselt mit dem Takt: Haupt, Haupt, Neben, Gag
-        shape = lt[("haupt", "haupt", "neben", "haupt", "haupt", "neben", "haupt", "gag")[int(b // BAR) % 8]]
+        bar = int(b // BAR)
+        kind = ("haupt", "haupt", "neben", "haupt", "haupt", "neben", "haupt", "gag")[bar % 8]
+        shape = _pick(lt, kind, bar // 2)
     rot_mode = ls["rot"]
     pos_mode = ls["pos"]
+    # Scanner: ein Strich in voller Länge fährt über die ganze freigegebene Breite (senkrechter Strich) oder Höhe
+    # (waagerechter Strich). In manchen Szenen des Liedes; im Höhepunkt jede zweite Phrase, Richtung alle 2 Takte
+    scan = ls.get("scan") if teil in ("Szene", "Motiv") and not (teil == "Motiv" and ph % 2 == 1) else None
+    if teil in ("Drop", "Höhepunkt") and ph % 2 == 1:
+        scan = "h" if int(b // (2 * BAR)) % 2 == 0 else "v"
+    if scan:
+        shape = L_SCAN[scan]
+        rot_mode, pos_mode = "fest", "scan_" + scan
+        ls = dict(ls, size=0, flip="aus")
     left = st["left"] if st["left"] is not None else PHRASE - in_ph
     countdown = teil == "Aufbau" and 0.5 < left <= 3.5
     if countdown:                                  # Countdown 3, 2, 1 genau vor dem Höhepunkt
@@ -965,21 +994,24 @@ def laser_frame(prof, b, live=None, locked=False):
         rot_mode, pos_mode = "aufrecht", "mitte"
     # Farbe aus dem Liedthema, Mischfarbe auf Höhepunkt und Drop
     if teil in ("Höhepunkt", "Drop"):
-        color = lt["mix"]
+        color = _pick(lt, "mix", ph)               # Mischfarbe wechselt je Phrase
     else:
         color = L_COLOR.get(_color(prof, st["farbe"] or st["scene"]["farbe"], b, 1), 0)
     # Drehung (eigener Winkel, 0–125 = eine Runde). Fortlaufend gerechnet: Bis 0.12.5 hing der Winkel direkt an der
     # Schlagzählung; jede Korrektur der Zählung (Beat This, Abgleich, Phrasenwechsel) und jeder Wechsel des
     # Drehtempos ließ die Drehung kurz stehen bleiben oder springen (01.12.2026). Jetzt dreht sie mit dem
     # Tempo weiter; Sprünge der Zählung werden übergangen, aufrecht wird sanft angefahren.
-    speed = {"aufrecht": 0.0, "langsam": 1 / 8, "takt": 1 / 4, "schlag": 1.0 if locked else 0.5, "wackeln": 0.0}
+    speed = {"aufrecht": 0.0, "langsam": 1 / 8, "takt": 1 / 4, "schlag": 1.0 if locked else 0.5, "wackeln": 0.0,
+             "fest": 0.0}
     if teil == "Aufbau" and st["sammeln"] > 0 and not countdown:   # Aufbau: dreht immer schneller
         rot_mode, speed["aufbau"] = "aufbau", (0.125 + 0.4 * st["sammeln"]) * (1 + st["sammeln"])
     rs = prof.setdefault("_laser_rot", {"b": b, "a": 0.0})
     db = b - rs["b"]
     db = db if 0.0 < db < 0.5 else 0.0             # zurück oder großer Sprung: Winkel halten, nicht springen
     rs["b"] = b
-    if rot_mode in ("aufrecht", "wackeln"):        # zur nächsten aufrechten Lage drehen (höchstens ½ Runde je Schlag)
+    if rot_mode == "fest":                         # Scanner: Strich steht sofort gerade
+        rs["a"] = 0.0
+    elif rot_mode in ("aufrecht", "wackeln"):        # zur nächsten aufrechten Lage drehen (höchstens ½ Runde je Schlag)
         delta = (-rs["a"] + 0.5) % 1.0 - 0.5
         rs["a"] += max(-0.5 * db, min(0.5 * db, delta))
     else:
@@ -1002,12 +1034,17 @@ def laser_frame(prof, b, live=None, locked=False):
         size = base + 6 * math.sin(2 * math.pi * b / 8)
     if teil == "Aufbau" and st["sammeln"] > 0 and not countdown:   # zieht sich zusammen (62 = klein)
         size = base + (L_SIZE_MAX - base) * 0.8 * st["sammeln"]
-    if st["faecher"] is not None:                  # Höhepunkt beginnt: Laser springt groß auf
+    if st["faecher"] is not None or scan:          # Höhepunkt beginnt: Laser springt groß auf; Scanner: volle Länge
         size = 0
     size = int(max(0, min(L_SIZE_MAX, round(size))))
     # Position
     if pos_mode == "acht":
         x, y = 0.8 * math.sin(2 * math.pi * b / 16), 0.6 * math.sin(4 * math.pi * b / 16)
+    elif pos_mode.startswith("scan_"):            # einmal hin und zurück je Takt, über die ganze Breite/Höhe
+        tri = 1.0 - 4.0 * abs(((b / BAR) % 1.0) - 0.5)
+        x, y = (tri, 0.0) if pos_mode == "scan_h" else (0.0, tri)
+    elif pos_mode == "kreis":
+        x, y = 0.6 * math.cos(2 * math.pi * b / 16), 0.5 * math.sin(2 * math.pi * b / 16)
     elif pos_mode == "welle":
         x, y = 0.0, 0.8 * math.sin(2 * math.pi * b / 16)
     elif pos_mode == "sprung":
@@ -1015,8 +1052,181 @@ def laser_frame(prof, b, live=None, locked=False):
     else:
         x, y = 0.0, 0.0
     dots = 0 if ls["dots"] == "normal" else (150 if teil != "Break" else 210)
-    return {"mode": L_MODE, "shape": shape, "rotate": rotate, "mirror_h": mirror_h, "mirror_v": mirror_v,
-            "size": size, "color": color, "dots": dots, "pos": (x, y), "teil": teil}
+    f = {"mode": L_MODE, "shape": shape, "rotate": rotate, "mirror_h": mirror_h, "mirror_v": mirror_v,
+         "size": size, "color": color, "dots": dots, "pos": (x, y), "teil": teil}
+    return _laser_fx(prof, st, b, f, locked, countdown, bool(scan))
+
+
+# --- Laser-Programme (Ideenkatalog 01.12.2026) -------------------------------------------------------
+# Je Liedteil und Phrase wählt der Laser fest je Lied ein Programm aus einem Vorrat; „standard“ ist das bisherige
+# Verhalten. Leitidee: Ruck statt Fluss (Sprünge auf dem Schlag), gekoppelte Kanäle, Dunkel als Mittel.
+L_EDGE = 31            # Spiegel: Form steht auf der Kante (geschätzt, noch nicht gemessen)
+L_MIRROR = 63          # Spiegel: Form gespiegelt (geschätzt, noch nicht gemessen)
+L_FAMILIES = [[8, 136, 148, 142], [0, 222, 162, 187], [13, 48, 181, 176], [37, 167, 226, 216]]
+L_CORNERS = [(-0.9, 0.8), (0.9, 0.8), (0.9, -0.8), (-0.9, -0.8)]
+L_COMPLEMENT = {112: 64, 64: 112, 93: 121, 121: 93, 75: 112, 0: 0}
+L_PROGRAMS = {
+    "Intro": ["standard", "sonnenaufgang", "herzschlag"],
+    "Atempause": ["herzschlag", "standard"],
+    "Szene": ["standard", "standard", "ticker", "formfamilie", "muenzwurf", "quetschen", "pingpong", "folgen"],
+    "Motiv": ["standard", "ticker", "muenzwurf", "pingpong", "formfamilie"],
+    "Aufbau": ["standard", "rakete", "gating", "spirale"],
+    "Höhepunkt": ["standard", "ecken", "stakkato"],
+    "Drop": ["standard", "ecken", "stakkato"],
+    "Break": ["standard", "pendel", "sternenstaub"],
+}
+L_FOG = ["tunnel", "wischer"]   # nur mit Nebel (Strahlen im Raum)
+TEIL_NR = {t: i for i, t in enumerate(["Intro", "Szene", "Motiv", "Aufbau", "Höhepunkt", "Drop", "Break",
+                                       "Atempause", "Outro"])}
+
+
+def laser_turn(st, b):
+    """Wechselspiel: Ist gerade der Laser dran (sonst die Köpfe)? Taktweise oder auf dem Backbeat (2 und 4)."""
+    if st["wechsel"] == "schlag":
+        return int(math.floor(b)) % 2 == 1
+    return int(b // BAR) % 2 == 1
+
+
+def laser_program(prof, st, b):
+    """Programm für diesen Teil und diese Phrase (fest je Lied)."""
+    teil = st["teil"]
+    pool = list(L_PROGRAMS.get(teil, ["standard"]))
+    if prof.get("nebel") and teil in ("Höhepunkt", "Drop"):
+        pool += L_FOG
+    if teil == "Aufbau" and st["abschnitt"] is not None:
+        key = st["abschnitt"]                          # ein Aufbau aus der Karte: ein Programm für den ganzen Aufbau
+    else:
+        key = int(b // PHRASE)
+    return random.Random(prof["seed"] * 131 + key * 17 + TEIL_NR.get(teil, 0)).choice(pool)
+
+
+def _tri(u):
+    return 1.0 - 4.0 * abs((u % 1.0) - 0.5)
+
+
+def _clamp(v, lo=-1.0, hi=1.0):
+    return max(lo, min(hi, v))
+
+
+def _laser_fx(prof, st, b, f, locked, countdown, scan):
+    """Programm auf das Grundbild anwenden, danach Übergänge (Kipp-Wechsel, Wischblende)."""
+    teil = st["teil"]
+    lt = prof["laser"]
+    fr, tb = b % 1.0, (b / BAR) % 1.0
+    ph, in_ph = int(b // PHRASE), b % PHRASE
+    beat = int(math.floor(b)) % 4
+    total = prof.get("beats_total")
+    left_song = total - b if total else None
+    # Countdown, Scanner und der erste Takt eines Höhepunkts (Laser springt groß auf) bleiben, wie sie sind
+    prog = "standard" if countdown or scan or st["faecher"] is not None else laser_program(prof, st, b)
+    off = dict(f, mode=0)
+    up = {"rotate": L_UP, "mirror_h": 0, "mirror_v": 0}
+    if teil == "Outro" and left_song is not None and left_song < 8:     # Danke-Herz und Verglühen
+        if left_song < 1:
+            return off
+        g = 1.0 - left_song / 8
+        return _sync_rot(prof, dict(f, shape=122, size=int(min(L_SIZE_MAX, 30 + 32 * g)),
+                                    dots=int(min(255, 129 + 126 * g)), pos=(0.0, 0.0),
+                                    color=L_COLOR.get(WHEEL[prof["base"]], 0), **up))
+    r = _clamp(st.get("rise") or 0.0, 0.0, 1.0)
+    if prog == "sonnenaufgang":                     # Halbkreis steigt über das Intro zur Mitte, wird größer
+        p = _clamp((st["scale"] - 0.85) / 0.15, 0.0, 1.0)
+        f = dict(f, shape=27, pos=(0.0, -1.0 + p), size=int(62 - 32 * p), dots=int(255 - 120 * p), **up)
+    elif prog == "herzschlag":                      # kleiner Kreis blitzt auf der „1“ groß auf
+        f = dict(f, shape=8, pos=(0.0, 0.0), size=int(62 * min(1.0, tb * 8)), dots=121, **up)
+    elif prog == "ticker":                          # Zeiger springt je Schlag eine Stufe (Motiv: Viertelrunde)
+        step = 4 if teil == "Motiv" else 8
+        f = dict(f, shape=201 if ph % 2 else 13, size=15, mirror_h=0, mirror_v=0,
+                 rotate=int(L_UP + math.floor(b) * L_TURN / step) % L_TURN)
+    elif prog == "formfamilie":                     # die Form verwandelt sich je Schlag durch eine Familie
+        fam = L_FAMILIES[prof["seed"] % len(L_FAMILIES)]
+        f = dict(f, shape=fam[beat], size=max(15, f["size"]), pos=(0.0, 0.0))
+    elif prog == "muenzwurf":                       # Symbol steht, dreht sich nur auf der „1“ einmal um
+        flip = min(125, int(tb * 4 * L_TURN)) if tb < 0.25 else 0
+        even = int(b // BAR) % 2 == 0
+        f = dict(f, shape=_pick(lt, "gag", ph), rotate=L_UP, size=max(15, f["size"]),
+                 mirror_h=flip if even else 0, mirror_v=0 if even else flip)
+    elif prog == "quetschen":                       # auf den Schlägen flach/schmal gedrückt, federt zurück
+        d = max(0.0, 1.0 - fr * 3)
+        shape = f["shape"] if f["shape"] in (0, 37, 187, 222) else 37
+        f = dict(f, shape=shape, rotate=L_UP, mirror_h=int(L_EDGE * d) if beat in (0, 2) else 0,
+                 mirror_v=int(L_EDGE * d) if beat in (1, 3) else 0)
+    elif prog == "pingpong":                        # Pfeil springt auf 2 nach links, auf 4 nach rechts
+        if beat == 1:
+            f = dict(f, shape=96, pos=(-0.8, 0.3), size=20, **up)
+        elif beat == 3:
+            f = dict(f, shape=96, pos=(0.8, 0.3), size=20, rotate=L_UP, mirror_h=L_MIRROR, mirror_v=0)
+        else:
+            f = dict(f, shape=156, pos=(0.0, 0.3), size=40, **up)
+    elif prog == "folgen":                          # fährt dem Kopf an der TV-Wand einen Schlag später nach
+        scene = st["scene"]
+        if scene and scene.get("surface") == "wand":
+            fn = point_fn(scene)
+            per = playable(scene["shape"], scene["per"], prof["bpm"])
+            p = relate(st["rel"] or scene["rel"], fn, b - 1.0, per, cycle_of(scene, per))[1]
+            f = dict(f, shape=8, size=45, pos=(_clamp((p[0] - 2.5) / 2.5), _clamp((p[2] - 1.6) / 0.9)),
+                     color=L_COMPLEMENT.get(f["color"], f["color"]), **up)
+    elif prog == "rakete":                          # Pfeil klettert Takt für Takt die Wand hoch
+        step = math.floor(r * 8) / 8
+        jit = (0.05 if int(b * 2) % 2 else -0.05) if (st["left"] or 99) <= 2 * BAR else 0.0
+        f = dict(f, shape=201, pos=(jit, -1.0 + 2 * step), size=int(50 - 40 * step), **up)
+    elif prog == "gating":                          # blinkt immer schneller: Viertel, Achtel, Sechzehntel
+        n = 1 if r < 0.5 else 2 if r < 0.75 else 4
+        if (b * n) % 1.0 >= 0.5:
+            return off
+    elif prog == "spirale":                         # kreist um die Mitte, Bahn zieht sich zusammen
+        sp = prof.setdefault("_laser_spiral", {"b": b, "phi": 0.0})
+        db = b - sp["b"]
+        sp["b"] = b
+        if 0.0 < db < 0.5:
+            sp["phi"] += 2 * math.pi * db * (1 / 8 + r / 2)
+        rad = 0.8 * (1.0 - r)
+        f = dict(f, shape=8 if ph % 2 else 102, size=int(40 + 15 * r),
+                 pos=(rad * math.cos(sp["phi"]), 0.8 * rad * math.sin(sp["phi"])))
+    elif prog == "ecken":                           # Kreis schießt je Schlag in die nächste Ecke
+        f = dict(f, shape=8, size=50, pos=L_CORNERS[beat], mirror_h=0, mirror_v=0)
+    elif prog == "stakkato":                        # je Schlag ein anderes Symbol, nur eine Achtel lang
+        if fr >= 0.5:
+            return off
+        shapes = [_pick(lt, "gag", 0), _pick(lt, "haupt", 0), _pick(lt, "gag", 1), _pick(lt, "haupt", 1)]
+        f = dict(f, shape=shapes[beat], pos=(0.0, 0.0), size=12, color=_pick(lt, "mix", int(b // BAR)), **up)
+    elif prog == "tunnel":                          # Nebel: Kegel reißt auf dem Schlag auf und zieht sich zu
+        f = dict(f, shape=136 if ph % 2 else 8, pos=(0.0, 0.4), size=int(30 * min(1.0, fr * 2)), mirror_h=0,
+                 mirror_v=int(((b / (2 * BAR)) % 1.0) * L_TURN) % L_TURN)
+    elif prog == "wischer":                         # Nebel: langer Strich schwenkt hart im Takt (über Augenhöhe)
+        f = dict(f, shape=21 if int(b // BAR) % 2 else 13, size=0, pos=(0.0, 0.6), mirror_h=0, mirror_v=0,
+                 rotate=int(L_UP + round(20 * _tri(b / 2))) % L_TURN)
+    elif prog == "pendel":                          # Strich schwingt wie ein Uhrpendel und kippt mit
+        sw = math.sin(2 * math.pi * b / 8)
+        f = dict(f, shape=13, size=25, pos=(0.7 * sw, 0.6 - 0.25 * sw * sw), dots=210, mirror_h=0, mirror_v=0,
+                 rotate=int(L_UP - round(12 * sw)) % L_TURN)
+    elif prog == "sternenstaub":                    # große gepunktete Form dreht und kippt sehr langsam
+        f = dict(f, shape=(128, 136, 102)[ph % 3], size=0, dots=110, pos=(0.0, 0.0),
+                 mirror_v=int(((b / 16) % 1.0) * L_TURN) % L_TURN, mirror_h=int(((b / 24) % 1.0) * L_TURN) % L_TURN)
+    if prog != "standard":
+        f = _sync_rot(prof, f)
+    elif not scan and not countdown and f["mirror_h"] == 0 and f["mirror_v"] == 0:
+        # Kipp-Wechsel: die Form dreht sich beim Formwechsel wie eine Münze weg, die neue kommt von der Rückseite
+        peak = teil in ("Höhepunkt", "Drop")
+        step = BAR if peak else PHRASE / 2
+        nxt = math.floor(b / step + 0.5) * step     # nächste Wechselstelle (halbe Phrase bzw. Takt)
+        if abs(b - nxt) < 0.5:
+            cyc = int((b - nxt + 0.5) * L_TURN) % L_TURN
+            f = dict(f, mirror_v=cyc) if peak else dict(f, mirror_h=cyc)
+    # Wischblende zur nächsten Phrase: auf dem letzten Schlag wischt ein Strich einmal über die Wand
+    if (in_ph >= PHRASE - 1 and teil in ("Szene", "Motiv") and not countdown
+            and random.Random(prof["seed"] * 977 + ph).random() < 0.5):
+        f = _sync_rot(prof, dict(f, shape=13, size=0, pos=(-1.0 + 2.0 * fr, 0.0), **up))
+    return f
+
+
+def _sync_rot(prof, f):
+    """Ein Programm hat die Drehung selbst gesetzt: den fortlaufenden Winkel nachziehen, damit es danach ohne Sprung
+    weitergeht."""
+    rs = prof.get("_laser_rot")
+    if rs is not None:
+        rs["a"] = ((f["rotate"] - L_UP) / L_TURN) % 1.0
+    return f
 
 
 # --- Ruhe-Animationen (keine Musik) ----------------------------------------------------------------

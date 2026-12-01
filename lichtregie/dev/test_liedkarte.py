@@ -153,8 +153,9 @@ def test_show_uses_map():
     long = [dict(s, bis=96 + 3 * 32) if s["von"] == 96 else s for s in secs if s["von"] <= 96]
     prof["karte"] = long
     assert show.look(prof, 96 + 64 + 1)["wechsel"]
-    on = {int(b // 4) % 2: show.laser_frame(prof, b, None, True)["mode"] for b in (161.0, 165.0)}
-    assert on[0] == 0 and on[1] != 0, on
+    st_w = show.look(prof, 161.0)
+    for b in (160.0, 161.0, 162.0, 163.0, 164.0, 165.0):     # Laser nur, wenn er dran ist (Takt oder Backbeat)
+        assert (show.laser_frame(prof, b, None, True)["mode"] != 0) == show.laser_turn(st_w, b), b
     prof["karte"] = secs
     assert teil(192) == "Drop"
     assert teil(256 + 2) == "Atempause"                  # nach dem Refrain
@@ -165,6 +166,14 @@ def test_show_uses_map():
     on = [show.kugel_on(prof, b, None, kg) for b in (10, 162, 300)]      # Intro, Break, Outro
     assert on[0] == on[2] != on[1], on
     assert not show.kugel_on(prof, 256 + 2, None, kg)                   # Atempause
+    # Laser-Scanner im Höhepunkt (jede zweite Phrase): Strich in voller Länge, fährt über die ganze Breite/Höhe
+    prof["laser_role"] = "voll"
+    scan = [show.laser_frame(prof, b, None, True) for b in np.arange(224, 256, 0.25)]   # Drop, Phrase 7
+    sc = [f for f in scan if f["shape"] in show.L_SCAN.values()]
+    assert sc and all(f["size"] == 0 and f["rotate"] == show.L_UP for f in sc), sc[:2]
+    xs = [f["pos"][0] for f in sc if f["shape"] == 13]
+    ys = [f["pos"][1] for f in sc if f["shape"] == 17]
+    assert min(xs) < -0.9 and max(xs) > 0.9 and min(ys) < -0.9 and max(ys) > 0.9
     for b in np.arange(0, 320, 0.25):                    # alle Abschnitte liefern ein vollständiges Bild
         show.frame(prof, b, b, live=None, locked=True)
     print("Show nutzt die Karte")
@@ -185,7 +194,37 @@ def test_tap():
     print("Abgriff ok")
 
 
+def test_laser_programs():
+    """Alle Laser-Programme liefern gültige DMX-Werte und kommen über mehrere Lieder auch vor."""
+    raster.save("A|Lied", BPM, 0.0)
+    karte, _ = liedkarte.build(capture(song()))
+    liedkarte.save("A|Lied", karte)
+    secs = liedkarte.for_show("A|Lied", BPM, 0.0)
+    seen = set()
+    for seed in range(12):
+        for nebel in (False, True):
+            prof = show.profile(f"lied{seed}", {"bpm": BPM, "energy": 0.8}, duration=80 * 4 * 60 / BPM, nebel=nebel)
+            prof["laser_role"] = "voll"
+            if seed % 2:
+                prof["karte"] = secs
+            for b in np.arange(0, 320, 0.125):
+                f = show.laser_frame(prof, b, None, True)
+                st = show.look(prof, b)
+                if f["mode"] and st["teil"] in show.L_PROGRAMS:
+                    seen.add(show.laser_program(prof, st, b))
+                if not f["mode"]:
+                    continue
+                assert 0 <= f["shape"] <= 255 and 0 <= f["rotate"] < show.L_TURN, f
+                assert 0 <= f["mirror_h"] < show.L_TURN and 0 <= f["mirror_v"] < show.L_TURN, f
+                assert 0 <= f["size"] <= show.L_SIZE_MAX and 0 <= f["dots"] <= 255 and 0 <= f["color"] <= 255, f
+                assert all(-1.0 <= v <= 1.0 for v in f["pos"]), f
+    want = {p for pool in show.L_PROGRAMS.values() for p in pool} | set(show.L_FOG)
+    assert want - seen <= {"folgen"}, want - seen          # „folgen“ nur bei Wand-Szenen
+    print(f"Laser-Programme: {len(seen)} von {len(want)} vorgekommen, alle Werte gültig")
+
+
 if __name__ == "__main__":
+    test_laser_programs()
     test_tap()
     test_structure()
     test_shift_and_seek()

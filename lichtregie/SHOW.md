@@ -354,7 +354,7 @@ einem Update automatisch über die API von Music Assistant neu wählen.
   Zuordnung zu den Kopffarben: eisblau→64, blau→75, grün→93, rot→112, lila→121, gelb→grün, orange→rot,
   weiß→mehrfarbig; Mischungen für Höhepunkt und Drop.
 - **Rotation (Kanal 25):** 0–125 fester Winkel, eine ganze Drehung im Uhrzeigersinn (ca. 2,9° pro Schritt;
-  33 ≈ aufrecht), darüber Auto-Programme. Drehung im Takt deshalb selbst über den Winkel steuern.
+  aufrecht bei 93, siehe unten), darüber Auto-Programme. Drehung im Takt deshalb selbst über den Winkel steuern.
 - **Größe (Kanal 30):** 0 = am größten, 62 = am kleinsten, darüber Auto-Programme. Puls auf dem Schlag möglich.
 - **Hoch/runter (Kanal 28):** 42 = ganz unten, 86 = ganz oben (gewählt, damit das Muster sichtbar bleibt);
   als Schutzgrenze eingestellt.
@@ -367,3 +367,8 @@ einem Update automatisch über die API von Music Assistant neu wählen.
 - **Aufrecht:** Die Symbole stehen bei Rotation 93 richtig (Spiegel beide 0). Modus 65 wirkt ebenfalls als
   Handbetrieb.
 - Countdown „3, 2, 1“: Formen 92, 113, 116 in den letzten drei Schlägen vor einem Höhepunkt (in der Show).
+- **Laser-Programme (0.13.0, `show._laser_fx`):** Je Liedteil und Phrase fest je Lied eines aus `L_PROGRAMS`:
+  Intro Sonnenaufgang/Herzschlag, Strophe Ticker/Formfamilie/Münzwurf/Quetschen/Ping-Pong/Kopf folgen, Aufbau
+  Rakete/Blinken/Spirale, Höhepunkt Ecken/Stakkato (mit Nebel Tunnel/Scheibenwischer), Break Pendel/Sternenstaub,
+  Outro Herz; Übergänge Kipp-Wechsel und Wischblende. Noch zu messen: Spiegelwert für „Kante“ (`L_EDGE`, geschätzt
+  31) und „gespiegelt“ (`L_MIRROR`, geschätzt 63), und wie schnell der Laser nach Modus 0 wieder angeht.
