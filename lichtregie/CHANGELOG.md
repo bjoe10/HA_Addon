@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.2
+
+- **Scanner** (nach dem Laser-Test): Beide nutzen den Strich, der am Laser senkrecht steht; für hoch/runter liegt er
+  eine Vierteldrehung gedreht waagerecht. Hoch/runter fährt über den ganzen freigegebenen Bereich (nicht nur um die
+  Show-Mitte). Schneller: ein Durchgang je Schlag wie Kopfnicken (vorher je zwei Schläge).
+- **Sonnenaufgang:** Halbkreis eine Vierteldrehung im Uhrzeigersinn gedreht.
+- **Laser flüssiger:** an den Laser höchstens 25 Bilder/s (mehr schafft sein Empfänger nicht). Eigener Sendeweg je
+  Empfänger: Pakete an ausgeschaltete Köpfe stauen den Laser nicht mehr (hing im Laser-Test immer wieder ~1 s).
+  Der Laser-Test rechnet im festen 25-ms-Raster und weckt den Sender direkt.
+
 ## 0.13.1
 
 - **Laser-Test** (Einrichten): spielt jedes Laser-Programm einzeln ohne Musik im festen Tempo (100/124/140 BPM),

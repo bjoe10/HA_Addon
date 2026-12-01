@@ -890,7 +890,11 @@ L_SHAPES = {
     "symbol": [43, 79, 87, 122, 132, 152, 201, 207, 231, 238],
 }
 L_COUNTDOWN = [92, 113, 116]                    # 3, 2, 1
-L_SCAN = {"h": 13, "v": 17}                     # senkrechter Strich fährt seitwärts, waagerechter hoch/runter
+# Scanner: ein Strich in voller Länge. Form 17 steht bei L_UP senkrecht (am Laser gesehen 01.12.2026, anders als die
+# Formliste sagt) und fährt seitwärts; für hoch/runter derselbe Strich eine Vierteldrehung gedreht, also waagerecht
+L_SCAN = {"h": 17, "v": 17}
+L_SCAN_ROT = {"h": 0, "v": round(L_TURN / 4)}
+L_CW = 1               # Drehrichtung: steigende Rotation = im Uhrzeigersinn (angenommen, noch nicht gemessen)
 L_COLOR = {0: 0, 17: 112, 22: 93, 36: 75, 44: 93, 54: 112, 64: 64, 73: 121}   # Kopffarbe → Laserfarbe
 L_MIX = [0, 21, 30, 35, 47, 57]                 # Mischungen für Höhepunkt und Drop
 L_ROTS = {"ruhig": ["aufrecht", "langsam", "langsam"], "mittel": ["aufrecht", "langsam", "takt", "wackeln"],
@@ -1043,6 +1047,8 @@ def laser_frame(prof, b, live=None, locked=False, test=None):
     if rot_mode == "wackeln":
         rot += 12 * math.sin(2 * math.pi * b / 2)
     rotate = int(round(rot)) % L_TURN
+    if scan:
+        rotate = (L_UP + L_SCAN_ROT[scan]) % L_TURN
     # Münz-Kippen über die Spiegel, ein Zyklus pro Takt
     cycle = int(((b / BAR) % 1.0) * L_TURN)
     mirror_h = cycle if ls["flip"] == "h" else 0
@@ -1063,8 +1069,8 @@ def laser_frame(prof, b, live=None, locked=False, test=None):
     # Position
     if pos_mode == "acht":
         x, y = 0.8 * math.sin(2 * math.pi * b / 16), 0.6 * math.sin(4 * math.pi * b / 16)
-    elif pos_mode.startswith("scan_"):            # einmal hin und zurück je Takt, über die ganze Breite/Höhe
-        tri = 1.0 - 4.0 * abs(((b / BAR) % 1.0) - 0.5)
+    elif pos_mode.startswith("scan_"):            # ein Durchgang je Schlag (wie Kopfnicken), ganze Breite/Höhe
+        tri = 1.0 - 4.0 * abs(((b / 2) % 1.0) - 0.5)
         x, y = (tri, 0.0) if pos_mode == "scan_h" else (0.0, tri)
     elif pos_mode == "kreis":
         x, y = 0.6 * math.cos(2 * math.pi * b / 16), 0.5 * math.sin(2 * math.pi * b / 16)
@@ -1076,7 +1082,7 @@ def laser_frame(prof, b, live=None, locked=False, test=None):
         x, y = 0.0, 0.0
     dots = 0 if ls["dots"] == "normal" else (150 if teil != "Break" else 210)
     f = {"mode": L_MODE, "shape": shape, "rotate": rotate, "mirror_h": mirror_h, "mirror_v": mirror_v,
-         "size": size, "color": color, "dots": dots, "pos": (x, y), "teil": teil}
+         "size": size, "color": color, "dots": dots, "pos": (x, y), "teil": teil, "scan": scan}
     return _laser_fx(prof, st, b, f, locked, countdown, bool(scan))
 
 
@@ -1161,7 +1167,9 @@ def _laser_fx(prof, st, b, f, locked, countdown, scan):
     r = _clamp(st.get("rise") or 0.0, 0.0, 1.0)
     if prog == "sonnenaufgang":                     # Halbkreis steigt über das Intro zur Mitte, wird größer
         p = _clamp((st["scale"] - 0.85) / 0.15, 0.0, 1.0)
-        f = dict(f, shape=27, pos=(0.0, -1.0 + p), size=int(62 - 32 * p), dots=int(255 - 120 * p), **up)
+        # Halbkreis liegt bei L_UP um 90° verdreht (am Laser gesehen 01.12.2026): eine Viertelrunde im Uhrzeigersinn
+        f = dict(f, shape=27, pos=(0.0, -1.0 + p), size=int(62 - 32 * p), dots=int(255 - 120 * p), mirror_h=0,
+                 mirror_v=0, rotate=(L_UP + L_CW * round(L_TURN / 4)) % L_TURN)
     elif prog == "herzschlag":                      # kleiner Kreis blitzt auf der „1“ groß auf
         f = dict(f, shape=8, pos=(0.0, 0.0), size=int(62 * min(1.0, tb * 8)), dots=121, **up)
     elif prog == "ticker":                          # Zeiger springt je Schlag eine Stufe (Motiv: Viertelrunde)

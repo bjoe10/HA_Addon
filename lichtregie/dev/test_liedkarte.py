@@ -169,10 +169,11 @@ def test_show_uses_map():
     # Laser-Scanner im Höhepunkt (jede zweite Phrase): Strich in voller Länge, fährt über die ganze Breite/Höhe
     prof["laser_role"] = "voll"
     scan = [show.laser_frame(prof, b, None, True) for b in np.arange(224, 256, 0.25)]   # Drop, Phrase 7
-    sc = [f for f in scan if f["shape"] in show.L_SCAN.values()]
-    assert sc and all(f["size"] == 0 and f["rotate"] == show.L_UP for f in sc), sc[:2]
-    xs = [f["pos"][0] for f in sc if f["shape"] == 13]
-    ys = [f["pos"][1] for f in sc if f["shape"] == 17]
+    sc = [f for f in scan if f.get("scan")]
+    assert sc and all(f["size"] == 0 and f["shape"] == show.L_SCAN[f["scan"]] for f in sc), sc[:2]
+    assert all(f["rotate"] == (show.L_UP + show.L_SCAN_ROT[f["scan"]]) % show.L_TURN for f in sc), sc[:2]
+    xs = [f["pos"][0] for f in sc if f["scan"] == "h"]
+    ys = [f["pos"][1] for f in sc if f["scan"] == "v"]
     assert min(xs) < -0.9 and max(xs) > 0.9 and min(ys) < -0.9 and max(ys) > 0.9
     for b in np.arange(0, 320, 0.25):                    # alle Abschnitte liefern ein vollständiges Bild
         show.frame(prof, b, b, live=None, locked=True)

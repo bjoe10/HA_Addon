@@ -33,6 +33,7 @@ SENT = deque(maxlen=1000)    # Zeitpunkte der Art-Net-Sendungen (für die Messun
 DROPPED = {}                 # Knoten → verworfene Pakete (Knoten aus oder nicht erreichbar)
 MANUAL = {"at": 0.0}         # letzte Bedienung von Hand (Köpfe/Laser einrichten): dann wird auch ohne Party gesendet
 MANUAL_SEC = 300.0
+LASER_PERIOD = 1.0 / 25     # der Empfänger des Lasers schafft nur 25 Bilder/s
 AFTER_STOP = party.PARK_SEC + 2.0   # nach dem Party-Stopp noch senden: Köpfe dunkel in die Parkposition
 
 
@@ -51,19 +52,25 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
 def sender(stop):
     """Sendet die DMX-Puffer per Art-Net an die Nodes: direkt nach jedem fertigen Show-Bild (heads.FRAME), ohne Show
     spätestens alle 1/FPS Sekunden; nur solange sending() es erlaubt."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     # Nie warten: Ist ein Knoten aus (Steckdose der Köpfe nach der Party, Laser-Steckdose aus, Knoten bootet), sucht der
     # Pi ihn im Netz und hält die Pakete zurück; ist der Puffer voll, blockierte das Senden bis zu 1,7 s, und alle
-    # Köpfe stockten mit. Jetzt wird ein Paket, das nicht sofort raus kann, verworfen; 25 ms später kommt das nächste
-    sock.setblocking(False)
+    # Köpfe stockten mit. Jetzt wird ein Paket, das nicht sofort raus kann, verworfen; 25 ms später kommt das nächste.
+    # Ein Socket je Knoten: Mit einem gemeinsamen füllten die Pakete an die ausgeschalteten Köpfe den Puffer, und der
+    # Laser im Laser-Test hing immer wieder rund 1 s (so lange fragt das Netz nach einem fehlenden Knoten, 01.12.2026)
+    socks = {}
 
     def send(data, universe, node):
+        sock = socks.get(node)
+        if sock is None:
+            sock = socks[node] = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setblocking(False)
         try:
             sock.sendto(artdmx(universe, data, seq), (node, ART_PORT))
         except OSError:                  # BlockingIOError (Puffer voll), Host nicht erreichbar
             DROPPED[node] = DROPPED.get(node, 0) + 1
 
     seq = 1
+    laser_at = 0.0            # letzte Sendung an den Laser
     laser_off = 0             # nach dem Abschalten des Lasers in der Oberfläche noch so viele Bilder „aus“ senden
     while not stop.is_set():
         heads.FRAME.wait(1.0 / FPS)
@@ -87,11 +94,17 @@ def sender(stop):
                 if laser_off == FPS:
                     laser.off()
                 laser_off -= 1
-            with laser.LOCK:
-                data = bytes(laser.BUF)
-            send(data, config.LASER[1], config.LASER[0])
+            # Laser höchstens 25 Bilder/s: Mehr schafft sein Empfänger nicht, sonst staut es sich dort, und der Laser
+            # hängt zeitweise (01.12.2026). Die Show rechnet weiter mit 40 Bildern/s, gesendet wird das jeweils neueste
+            now = time.monotonic()
+            if now - laser_at >= LASER_PERIOD - 0.003:
+                laser_at = now
+                with laser.LOCK:
+                    data = bytes(laser.BUF)
+                send(data, config.LASER[1], config.LASER[0])
         seq = (seq + 1) % 256 or 1
-    sock.close()
+    for sock in socks.values():
+        sock.close()
 
 
 def state():

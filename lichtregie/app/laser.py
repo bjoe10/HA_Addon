@@ -42,7 +42,10 @@ def apply_show(frame):
     x, y = frame["pos"]
     lo, hi = SETTINGS["laser_ud_min"], SETTINGS["laser_ud_max"]
     mid = max(lo, min(hi, SETTINGS["laser_ud_mitte"]))
-    values["up_down"] = mid + y * max(4, min(mid - lo, hi - mid))
+    if frame.get("scan") == "v":       # Scanner hoch/runter: über den ganzen freigegebenen Bereich
+        values["up_down"] = lo + (y + 1) / 2 * (hi - lo)
+    else:
+        values["up_down"] = mid + y * max(4, min(mid - lo, hi - mid))
     values["left_right"] = (SETTINGS["laser_lr_min"]
                             + (x + 1) / 2 * (SETTINGS["laser_lr_max"] - SETTINGS["laser_lr_min"]))
     apply(values)

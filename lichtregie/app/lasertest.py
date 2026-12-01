@@ -4,6 +4,7 @@ import threading
 import time
 
 import config
+import heads
 import jsonfile
 import laser
 import show
@@ -120,13 +121,19 @@ def active():
 
 
 def loop():
-    """40 Bilder pro Sekunde, solange der Test an ist."""
+    """40 Bilder pro Sekunde im festen Raster, solange der Test an ist. Jedes Bild geht sofort raus (heads.FRAME
+    weckt den Sender); ohne das liefen Test und Sender je mit eigenem 25-ms-Takt, und ab und zu fiel ein Bild aus."""
+    nxt = time.monotonic()
     while True:
-        time.sleep(0.025)
+        nxt += 0.025
+        time.sleep(max(0.0, nxt - time.monotonic()))
+        if time.monotonic() - nxt > 0.1:            # lange gestanden: Raster neu ansetzen statt aufzuholen
+            nxt = time.monotonic()
         if not STATE["on"]:
             continue
         try:
             laser.apply_show(frame(time.time()))
+            heads.FRAME.set()
         except Exception as e:                      # Test darf den Server nicht stören
             print(f"Laser-Test: {e!r}", flush=True)
             STATE["on"] = False
