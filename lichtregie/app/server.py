@@ -20,6 +20,7 @@ import ha
 import heads
 import lamps
 import laser
+import lasertest
 import downbeat
 import party
 import record
@@ -40,7 +41,7 @@ def sending(now=None):
     Steckdosen der Köpfe und des Lasers aus, und es gibt nichts zu steuern."""
     now = time.time() if now is None else now
     return ((party.PARTY["on"] or now - party.PARTY["since"] < AFTER_STOP
-             or now - MANUAL["at"] < MANUAL_SEC) and not party.booting(now))
+             or now - MANUAL["at"] < MANUAL_SEC or lasertest.active()) and not party.booting(now))
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/index.html": ("index.html", "text/html; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -76,10 +77,11 @@ def sender(stop):
             with head.lock:
                 data = bytes(head.buf)
             send(data, config.UNIVERSE[k], config.NODES[k])
-        if SETTINGS["laser"] or laser_off > 0:
-            # Nur senden, wenn freigegeben; sonst behält HA den Laser. Beim Abschalten noch 1 s „aus“ senden: Der
-            # Art-Net-Knoten hält sonst das letzte Bild, und der Laser zeigt die letzte Figur ohne Animation weiter
-            if SETTINGS["laser"]:
+        on = SETTINGS["laser"] or lasertest.active()
+        if on or laser_off > 0:
+            # Nur senden, wenn freigegeben (oder im Laser-Test); sonst behält HA den Laser. Beim Abschalten noch 1 s
+            # „aus“ senden: Der Art-Net-Knoten hält sonst das letzte Bild, und der Laser zeigt die letzte Figur weiter
+            if on:
                 laser_off = FPS
             else:
                 if laser_off == FPS:
@@ -165,6 +167,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(state())
         elif self.path == "/api/status":
             self._json(status())
+        elif self.path == "/api/lasertest":
+            self._json(lasertest.status())
         elif self.path.startswith("/aufnahme/"):      # Aufnahme herunterladen
             data = record.read(self.path.rsplit("/", 1)[1])
             if data is None:
@@ -241,6 +245,11 @@ class Handler(BaseHTTPRequestHandler):
                 laser.apply(laser.PRESET)
             laser.apply(body.get("values", {}))
             self._json(laser.snapshot())
+        elif self.path == "/api/lasertest":    # Laser-Test: Programme einzeln abspielen und bewerten
+            if "note" in body:                 # bewerten, ohne das Programm neu zu starten
+                lasertest.rate(body.get("key"), body["note"])
+                body = {}
+            self._json(lasertest.control(body))
         elif self.path == "/api/laser_power":
             ok = bool(config.LASER_SWITCH) and ha.call(
                 "switch", "turn_on" if body.get("on") else "turn_off", {"entity_id": config.LASER_SWITCH})
@@ -260,6 +269,8 @@ def main():
     threading.Thread(target=lamps.lamp_loop, daemon=True).start()
     threading.Thread(target=party.loop, daemon=True).start()
     threading.Thread(target=engine.idle_loop, daemon=True).start()
+    lasertest.load()
+    threading.Thread(target=lasertest.loop, daemon=True).start()
     if engine.AUDIO is not None:
         engine.AUDIO.tap = record.tap
         threading.Thread(target=downbeat.loop, args=(engine,), daemon=True).start()

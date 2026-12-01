@@ -88,3 +88,6 @@ details summary{cursor:pointer;color:var(--dim);font-size:15px;padding:4px 0;lis
 details[open] summary{margin-bottom:8px}
 #technik summary{font-size:17px;font-weight:600;color:inherit}
 label.off{opacity:.4}
+.ltlist button{display:flex;justify-content:space-between;width:100%;margin:0 0 6px;text-align:left;font-size:15px}
+.ltlist button.cur{background:#17324f;color:var(--text)}
+.ltlist .n-gut{color:#5fd38a}.ltlist .n-mittel{color:#e0b44c}.ltlist .n-raus{color:#e06060}

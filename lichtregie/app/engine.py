@@ -11,6 +11,7 @@ import jsonfile
 import heads
 import lamps
 import laser
+import lasertest
 import downbeat
 import liedkarte
 import raster
@@ -287,7 +288,9 @@ def _show_loop(prof, t0, stop):
             heads.apply(k, pan, tilt, True, v["farbe"], v["gobo"], strobe, hell)
             x, y, z = v["ziel"]
             SPOTS[str(k)] = {"x": float(x), "y": float(y), "z": float(z), "hell": int(hell), "farbe": int(v["farbe"])}
-        if paused:
+        if lasertest.active():                 # Laser-Test hat den Laser
+            pass
+        elif paused:
             laser.off()
         elif SETTINGS["laser"] and not SETTINGS["takttest"]:
             laser.apply_show(show.laser_frame(prof, b, live, locked))
@@ -380,7 +383,8 @@ def idle_loop():
             was_idle = False
             continue
         if not was_idle:
-            laser.off()
+            if not lasertest.active():
+                laser.off()
             was_idle = True
         now = time.time()
         for k, v in show.idle_frame(now, "warten", kugel=kugel()).items():

@@ -940,14 +940,33 @@ def _pick(lt, kind, i):
     return v[i % len(v)] if isinstance(v, list) else v
 
 
-def laser_frame(prof, b, live=None, locked=False):
+def _test_state(prof, st, test, b):
+    """Laser-Test (lasertest.py): Liedteil und Programm fest vorgeben. Aufbau, Intro und Outro laufen je Phrase
+    einmal durch, damit Steigerung, Sonnenaufgang und Herz zu sehen sind."""
+    cyc = (b % PHRASE) / PHRASE
+    teil = test["teil"]
+    st = dict(st, teil=teil, blackout=False, wechsel=False, faecher=None, abschnitt=None, left=None, g=None,
+              prog=test.get("prog"), rise=0.0, sammeln=0.0, scene=st["scene"] or prof["scenes"][0])
+    if teil == "Aufbau":
+        st.update(rise=cyc, sammeln=0.5 * cyc)
+    elif teil == "Intro":
+        st["scale"] = 0.85 + 0.15 * cyc
+    elif teil == "Outro":
+        st["total"] = (b // 16 + 1) * 16           # alle 4 Takte ist das Lied „zu Ende“: Herz in den letzten 2
+    return st
+
+
+def laser_frame(prof, b, live=None, locked=False, test=None):
     """Laser-Werte für einen Zeitpunkt. Position als (x, y) von -1 bis 1; der Server bildet sie auf die
-    Schutzgrenzen ab. Alle anderen Werte sind DMX-Werte in den gemessenen Bereichen."""
+    Schutzgrenzen ab. Alle anderen Werte sind DMX-Werte in den gemessenen Bereichen.
+    test = {"teil", "prog", "scan"}: Laser-Test, Teil und Programm fest (sonst aus der Show)."""
     st = look(prof, b, live)
+    if test:
+        st = _test_state(prof, st, test, b)
     teil = st["teil"]
     # Blackout vor dem Drop; im Wechselspiel gehört jeder zweite Takt (oder Schlag 1 und 3) den Köpfen
-    if (not laser_on(prof, teil, b) or st["blackout"]
-            or (st["wechsel"] and not laser_turn(st, b))):
+    if not test and (not laser_on(prof, teil, b) or st["blackout"]
+                     or (st["wechsel"] and not laser_turn(st, b))):
         return {"mode": 0, "pos": (0.0, 0.0), "teil": teil}
     lt = prof["laser"]
     ph = int(b // PHRASE)
@@ -983,6 +1002,10 @@ def laser_frame(prof, b, live=None, locked=False):
     scan = ls.get("scan") if teil in ("Szene", "Motiv") and not (teil == "Motiv" and ph % 2 == 1) else None
     if teil in ("Drop", "Höhepunkt") and ph % 2 == 1:
         scan = "h" if int(b // (2 * BAR)) % 2 == 0 else "v"
+    if test:
+        scan = test.get("scan")
+    elif scan and "scan_" + scan in L_OFF:         # im Laser-Test als „raus“ bewertet
+        scan = None
     if scan:
         shape = L_SCAN[scan]
         rot_mode, pos_mode = "fest", "scan_" + scan
@@ -1076,6 +1099,7 @@ L_PROGRAMS = {
     "Break": ["standard", "pendel", "sternenstaub"],
 }
 L_FOG = ["tunnel", "wischer"]   # nur mit Nebel (Strahlen im Raum)
+L_OFF = set()                   # im Laser-Test als „raus“ bewertet (lasertest.py füllt das): kommt nicht mehr vor
 TEIL_NR = {t: i for i, t in enumerate(["Intro", "Szene", "Motiv", "Aufbau", "Höhepunkt", "Drop", "Break",
                                        "Atempause", "Outro"])}
 
@@ -1093,6 +1117,7 @@ def laser_program(prof, st, b):
     pool = list(L_PROGRAMS.get(teil, ["standard"]))
     if prof.get("nebel") and teil in ("Höhepunkt", "Drop"):
         pool += L_FOG
+    pool = [p for p in pool if p not in L_OFF] or ["standard"]   # im Laser-Test als „raus“ bewertet
     if teil == "Aufbau" and st["abschnitt"] is not None:
         key = st["abschnitt"]                          # ein Aufbau aus der Karte: ein Programm für den ganzen Aufbau
     else:
@@ -1115,10 +1140,15 @@ def _laser_fx(prof, st, b, f, locked, countdown, scan):
     fr, tb = b % 1.0, (b / BAR) % 1.0
     ph, in_ph = int(b // PHRASE), b % PHRASE
     beat = int(math.floor(b)) % 4
-    total = prof.get("beats_total")
+    total = st.get("total") or prof.get("beats_total")
     left_song = total - b if total else None
     # Countdown, Scanner und der erste Takt eines Höhepunkts (Laser springt groß auf) bleiben, wie sie sind
-    prog = "standard" if countdown or scan or st["faecher"] is not None else laser_program(prof, st, b)
+    if st.get("prog"):                             # Laser-Test: Programm fest
+        prog = st["prog"]
+    elif countdown or scan or st["faecher"] is not None:
+        prog = "standard"
+    else:
+        prog = laser_program(prof, st, b)
     off = dict(f, mode=0)
     up = {"rotate": L_UP, "mirror_h": 0, "mirror_v": 0}
     if teil == "Outro" and left_song is not None and left_song < 8:     # Danke-Herz und Verglühen
@@ -1203,7 +1233,7 @@ def _laser_fx(prof, st, b, f, locked, countdown, scan):
     elif prog == "sternenstaub":                    # große gepunktete Form dreht und kippt sehr langsam
         f = dict(f, shape=(128, 136, 102)[ph % 3], size=0, dots=110, pos=(0.0, 0.0),
                  mirror_v=int(((b / 16) % 1.0) * L_TURN) % L_TURN, mirror_h=int(((b / 24) % 1.0) * L_TURN) % L_TURN)
-    if prog != "standard":
+    if prog not in ("standard", "wischblende"):
         f = _sync_rot(prof, f)
     elif not scan and not countdown and f["mirror_h"] == 0 and f["mirror_v"] == 0:
         # Kipp-Wechsel: die Form dreht sich beim Formwechsel wie eine Münze weg, die neue kommt von der Rückseite
@@ -1214,8 +1244,12 @@ def _laser_fx(prof, st, b, f, locked, countdown, scan):
             cyc = int((b - nxt + 0.5) * L_TURN) % L_TURN
             f = dict(f, mirror_v=cyc) if peak else dict(f, mirror_h=cyc)
     # Wischblende zur nächsten Phrase: auf dem letzten Schlag wischt ein Strich einmal über die Wand
-    if (in_ph >= PHRASE - 1 and teil in ("Szene", "Motiv") and not countdown
-            and random.Random(prof["seed"] * 977 + ph).random() < 0.5):
+    if st.get("prog"):                             # Laser-Test: nur im eigenen Test, dann jede Phrase
+        wipe = prog == "wischblende" and in_ph >= PHRASE - 1
+    else:
+        wipe = (in_ph >= PHRASE - 1 and teil in ("Szene", "Motiv") and not countdown and "wischblende" not in L_OFF
+                and random.Random(prof["seed"] * 977 + ph).random() < 0.5)
+    if wipe:
         f = _sync_rot(prof, dict(f, shape=13, size=0, pos=(-1.0 + 2.0 * fr, 0.0), **up))
     return f
 

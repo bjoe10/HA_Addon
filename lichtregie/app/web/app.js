@@ -567,6 +567,41 @@ function showLaser(l) {
   }
 }
 
+// --- Einrichten: Laser-Test ----------------------------------------------------------------------------
+let ltest = null;
+const NOTE_NAMES = {gut: 'gut', mittel: 'geht so', raus: 'raus'};
+function lt(body) { return api('api/lasertest', body).then(showLtest); }
+function showLtest(d) {
+  if (!d) return;
+  ltest = d;
+  $('ltOn').classList.toggle('on', d.an);
+  $('ltStat').textContent = `${d.name} · ${d.teil}` + (d.an ? ` · Takt ${d.takt}/8, Schlag ${d.schlag}` : ' · aus');
+  $('ltText').textContent = d.text;
+  const cur = d.liste.find(x => x.key === d.key);
+  for (const el of all('button[data-note]')) el.classList.toggle('on', !!cur && cur.note === el.dataset.note);
+  for (const el of all('button[data-bpm]')) el.classList.toggle('on', Math.round(d.bpm) === +el.dataset.bpm);
+  const n = d.liste.filter(x => x.note).length, out = d.liste.filter(x => x.note === 'raus').length;
+  $('ltSum').textContent = `Alle Programme (${n} von ${d.liste.length} bewertet, ${out} raus)`;
+  const html = d.liste.map(x => `<button class="ghost${x.key === d.key ? ' cur' : ''}" data-lt="${x.key}">
+    <span>${esc(x.name)} <small>· ${esc(x.teil)}</small></span>
+    <span class="n-${x.note || ''}">${x.note ? NOTE_NAMES[x.note] : ''}</span></button>`).join('');
+  if ($('ltList').dataset.html !== html) { $('ltList').innerHTML = html; $('ltList').dataset.html = html; }
+}
+$('ltOn').addEventListener('click', () => lt({an: !(ltest && ltest.an)}));
+$('ltPrev').addEventListener('click', () => lt({schritt: -1}));
+$('ltNext').addEventListener('click', () => lt({schritt: 1}));
+$('ltSong').addEventListener('click', () => lt({lied: true}));
+for (const el of all('button[data-note]')) el.addEventListener('click', () => {
+  const cur = ltest && ltest.liste.find(x => x.key === ltest.key);
+  lt({key: ltest.key, note: cur && cur.note === el.dataset.note ? null : el.dataset.note});
+});
+for (const el of all('button[data-bpm]')) el.addEventListener('click', () => lt({bpm: +el.dataset.bpm}));
+$('ltList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-lt]');
+  if (b) lt({key: b.dataset.lt});
+});
+setInterval(() => { if (!$('tab-einrichten').hidden) api('api/lasertest').then(showLtest).catch(() => {}); }, 250);
+
 // --- Start und Abfragen --------------------------------------------------------------------------------
 function loadState() {
   return api('api/state').then(s => {

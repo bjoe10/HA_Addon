@@ -114,7 +114,8 @@ Show starten. **Aus:** Show stoppen, Köpfe dunkel, Geräte aus, Lampen zurück 
   Laser-Bereich (Grenzen und Show-Mitte), Spiegelkugel (Kopf auf die Kugel richten und speichern, Kugel-Test).
   Zugeklappt: **Technik und Fehlersuche** (Bildrate, Lücken und verworfene
   Pakete beim Senden, Beat This, AirPlay, Lampenbefehle, Aufnahme: 90 s Ton und Entscheidungen der Erkennung als
-  ZIP zum Herunterladen). Köpfe und Laser von Hand nur, solange die Party aus ist.
+  ZIP zum Herunterladen). Köpfe und Laser von Hand nur, solange die Party aus ist. Laser-Test: jedes Laser-Programm einzeln
+  im festen Tempo abspielen und mit gut / geht so / raus bewerten; „raus“ nimmt es aus der Show.
 - Eine Seite direkt öffnen: `?tab=fein` oder `?tab=einrichten` an die Adresse hängen.
 
 ![Startseite](https://raw.githubusercontent.com/bjoe10/HA_Addon/main/lichtregie/docs/bilder/show.png)

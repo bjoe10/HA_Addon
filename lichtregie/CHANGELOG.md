@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.1
+
+- **Laser-Test** (Einrichten): spielt jedes Laser-Programm einzeln ohne Musik im festen Tempo (100/124/140 BPM),
+  immer wieder 8 Takte lang, mit Anzeige von Takt und Schlag. Vor/zurück, „anderes Lied“ für andere Formen und
+  Farben, Liste aller Programme mit Bewertung. Bewerten mit gut / geht so / raus; „raus“ nimmt das Programm (auch
+  Scanner und Wischblende) aus der Show. Die Bewertungen liegen in `laser_bewertung.json`. Läuft ohne Party und hat
+  den Laser auch bei laufender Show.
+
 ## 0.13.0
 
 - **Laser-Programme:** Je Liedteil und Phrase wählt der Laser (fest je Lied) ein Programm; das bisherige Verhalten
