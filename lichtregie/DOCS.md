@@ -96,7 +96,8 @@ Show starten. **Aus:** Show stoppen, Köpfe dunkel, Geräte aus, Lampen zurück 
   - *Takt-Sync:* Takt und Phrase, woher die „1“ kommt, „Jetzt ist die 1“, ±1 Schlag, „1“ mit Beat This;
     aufklappbar ±1 Takt und die „1“ der Phrase (gilt für das ganze Lied).
   - *Lampen:* Helligkeit von Decke und Vitrinen, Rhythmus der Farbwechsel, harter Wechsel.
-  - *Spiegelkugel* (nur mit gespeicherter Kugel): wann in der Show (nie / ruhige Teile / zusätzlich Höhepunkt),
+  - *Spiegelkugel* (nur mit gespeicherter Kugel): wann in der Show (nie / ruhige Teile / zusätzlich Höhepunkt;
+    ruhige Teile im Wechsel mit ruhigen Szenen, nicht jedes Mal),
     Gobo und Zittern (der Kopf steht fest, das zitternde Gobo lässt die Punkte tanzen), in der Ruhe-Animation, weiß
     oder farbig.
   - *LED-Streifen* (nur mit eingetragenem Streifen): Helligkeit der Farbe, Blinder (aus / Drop und Höhepunkt /

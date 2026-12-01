@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.4
+
+- **Spiegelkugel mit mehr Abwechslung:** Bisher ging der Kopf in jedem ruhigen Teil auf die Kugel. Jetzt wechseln
+  sich ruhige Abschnitte ab (einmal Kugel, einmal eine ruhige Szene, fest je Lied), in langen ruhigen Abschnitten
+  nur jede zweite Phrase; ohne Liedkarte Wechsel je Phrase. In der kurzen Atempause nach dem Höhepunkt nie mehr.
+
 ## 0.12.3
 
 - **Vermessung des ganzen Liedes wieder entfernt:** Die „1“ aus Beat This über das ganze Lied lag bei „ich jogge“

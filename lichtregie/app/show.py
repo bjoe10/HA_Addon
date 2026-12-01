@@ -432,10 +432,11 @@ def look(prof, b, live=None):
     st = {"teil": "Szene", "scene": None, "motiv": False, "scale": 1.0, "tempo": 1.0,
           "dim": None, "rel": None, "farbe": None, "gobo": None, "strobe": False, "var": "",
           "umkehr": None, "sammeln": 0.0, "faecher": None, "blackout": False, "wechsel": False, "left": None,
-          "g": None, "quelle": "geschätzt"}   # quelle: Karte, Ton (Break/Drop aus der Analyse) oder geschätzt
+          "g": None, "quelle": "geschätzt", "abschnitt": None}   # quelle: Karte, Ton (Break/Drop aus der Analyse) oder geschätzt
     # Liedkarte (Lichtregie 2, liedkarte.py): Abschnitte aus der Strukturanalyse vom letzten Abspielen
     karte = prof.get("karte")
     sec = section_at(karte, b) if karte else None
+    st["abschnitt"] = sec[0] if sec is not None else None
     if sec is not None and sec[1]["name"] == "Intro":
         cur = sec[1]
         st.update(teil="Intro", scene=INTRO, scale=0.85 + 0.15 * min(1.0, (b - cur["von"]) / max(1, cur["bis"] - cur["von"])),
@@ -711,12 +712,11 @@ def frame(prof, b, b_move=None, strobe_on=True, tempo=1.0, live=None, locked=Fal
     info = (f"{st['teil']}: {scene_name(scene)} · {st['rel'] or scene['rel']} · {pattern}"
             + (f" · {st['var']}" if st["var"] else ""))
     k = kugel.get("kopf") if kugel else None
-    if k in out and (kugel.get("test") or st["teil"] in KUGEL_TEILE.get(kugel.get("show", 0), ())):
+    if k in out and kugel_on(prof, b, live, kugel, st):
         peak = st["teil"] in ("Höhepunkt", "Drop")
         # Einstieg: den ersten Schlag dunkel, damit Farb- und Goborad unsichtbar auf Weiß/offen laufen. Der Schlag
         # davor mit denselben Live-Daten: sonst gilt ein Break aus dem Audio die ganze Zeit als Einstieg (Kugel dunkel)
-        prev = look(prof, math.floor(b) - 0.5, live)["teil"]
-        entering = not kugel.get("test") and prev not in KUGEL_TEILE.get(kugel.get("show", 0), ())
+        entering = not kugel.get("test") and not kugel_on(prof, math.floor(b) - 0.5, live, kugel)
         hell = out[k]["hell"] if peak else max(out[k]["hell"], 170)
         out[k] = kugel_frame(k, kugel, b * 60.0 / prof["bpm"], b if peak else None,
                              0 if entering else hell, wheels[k][0] if kugel.get("farbig") else 0, out[k]["ziel"])
@@ -727,8 +727,35 @@ def frame(prof, b, b_move=None, strobe_on=True, tempo=1.0, live=None, locked=Fal
 # --- Spiegelkugel: ein Kopf (bei uns Kopf 2, links vom TV aus gesehen) steht fest auf der Kugel (gespeicherte
 # Pan/Tilt, genauer als ein Punkt im Raumbild). Bewegt werden die Lichtpunkte durch ein zitterndes Gobo: Den Kopf
 # selbst ein wenig zu bewegen, bewegte die Punkte im Raum nicht (gesehen am Gerät, 0.9.20)
-KUGEL_TEILE = {0: (), 1: ("Intro", "Break", "Atempause", "Outro"),
-               2: ("Intro", "Break", "Atempause", "Outro", "Höhepunkt", "Drop")}
+KUGEL_TEILE = {0: (), 1: ("Intro", "Break", "Outro"),
+               2: ("Intro", "Break", "Outro", "Höhepunkt", "Drop")}
+QUIET = ("Intro", "Break", "Outro")
+
+
+def kugel_on(prof, b, live, kugel, st=None):
+    """Zielt der Kugel-Kopf jetzt auf die Spiegelkugel? Nicht in jedem ruhigen Teil (das war zu oft, 01.12.2026):
+    Ruhige Abschnitte wechseln sich ab – einmal Kugel, einmal eine ruhige Szene (fest je Lied, welcher anfängt) –,
+    in langen ruhigen Abschnitten nur jede zweite Phrase. Ohne Liedkarte: Wechsel je Phrase. Die Atempause nach dem
+    Höhepunkt (2 Takte) nie: Der Kopf führe hin und gleich wieder weg."""
+    if kugel.get("test"):
+        return True
+    st = st or look(prof, b, live)
+    teil = st["teil"]
+    if teil not in KUGEL_TEILE.get(kugel.get("show", 0), ()):
+        return False
+    if teil not in QUIET:
+        return True                                    # Höhepunkt/Drop nur bei „+ Höhepunkt“: wie eingestellt
+    first = prof["seed"] % 2                           # fest je Lied: fängt die Kugel an oder die Szene
+    karte = prof.get("karte")
+    i = st.get("abschnitt")
+    if karte and i is not None:
+        n = sum(1 for s in karte[:i] if s["name"] in QUIET)   # der wievielte ruhige Abschnitt
+        cur = karte[i]
+        if (n + first) % 2:
+            return False
+        long_part = cur["bis"] - cur["von"] > PHRASE
+        return not long_part or int((b - cur["von"]) // PHRASE) % 2 == 0
+    return (int(b // PHRASE) + first) % 2 == 0
 # Gobo-Zittern je Muster: langsam, mittel, schnell (Goborad, siehe Einrichten; nur Atom ist am Gerät bestätigt)
 KUGEL_GOBOS = [("Atom", (73, 74, 76)), ("Punkte-Ring", (80, 82, 85)), ("Punkte-Blume", (89, 90, 93)),
                ("grobe Löcher", (97, 99, 100)), ("Blasen", (105, 108, 111)), ("Swirl", (113, 115, 117)),

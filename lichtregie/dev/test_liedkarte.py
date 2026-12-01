@@ -160,6 +160,11 @@ def test_show_uses_map():
     assert teil(256 + 2) == "Atempause"                  # nach dem Refrain
     assert teil(290) == "Outro"
     assert teil(100, {"level": 0.3, "break": True}) == "Break"    # Live-Break gewinnt über die Karte
+    # Spiegelkugel nur in jedem zweiten ruhigen Abschnitt (Intro, Break, Outro), nie in der Atempause
+    kg = {"kopf": 1, "pan": 1, "tilt": 1, "show": 1, "gobo": 0, "zittern": 0, "farbig": False, "test": False}
+    on = [show.kugel_on(prof, b, None, kg) for b in (10, 162, 300)]      # Intro, Break, Outro
+    assert on[0] == on[2] != on[1], on
+    assert not show.kugel_on(prof, 256 + 2, None, kg)                   # Atempause
     for b in np.arange(0, 320, 0.25):                    # alle Abschnitte liefern ein vollständiges Bild
         show.frame(prof, b, b, live=None, locked=True)
     print("Show nutzt die Karte")

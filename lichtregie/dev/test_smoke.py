@@ -297,7 +297,9 @@ kg = {"kopf": 1, "pan": 30000, "tilt": 20000, "xyz": None, "show": 1, "gobo": 0,
 quiet = [b for b, t in parts if t in ("Intro", "Break", "Atempause", "Outro")]
 loud = [b for b, t in parts if t in ("Höhepunkt", "Szene")]
 assert quiet, "kein ruhiger Teil im Testlied"
-qb = next(b for b in quiet if b + 2 in quiet and b % 1 == 0 and b - 1 in quiet)   # mitten im ruhigen Teil
+ball = [b for b in quiet if show.kugel_on(prof, b + 0.5, None, kg)]
+assert ball and len(ball) < len(quiet), "Kugel nicht im Wechsel mit ruhigen Szenen"
+qb = next(b for b in ball if b + 2 in ball and b % 1 == 0 and b - 1 in ball)   # mitten im ruhigen Teil mit Kugel
 out, info = show.frame(prof, qb + 0.5, kugel=kg)
 assert "pt" in out[1] and "pt" not in out[2] and out[1]["hell"] >= 170, out[1]
 assert out[1]["pt"] == (30000, 20000), "Kopf nicht fest auf der Kugel"
@@ -305,7 +307,7 @@ assert out[1]["gobo"] == show.KUGEL_GOBOS[0][1][1], ("Gobo-Zittern mittel", out[
 hp = next(b for b, t in parts if t == "Höhepunkt") + 4.5
 assert show.frame(prof, hp, kugel=dict(kg, show=2, gobo=6))[0][1]["gobo"] == 126, "im Höhepunkt schnell"
 assert all("pt" not in show.frame(prof, b + 0.5, kugel=kg)[0][1] for b in loud[:20]), "Kugel außerhalb ruhiger Teile"
-first = next((b for b in quiet if b > 8 and b - 1 not in quiet and b % 1 == 0), None)
+first = next((b for b in ball if b > 8 and b - 1 not in ball and b % 1 == 0), None)
 assert first is None or show.frame(prof, first + 0.3, kugel=kg)[0][1]["hell"] == 0, "Einstieg nicht dunkel"
 brk = {"break": True, "drop": False, "level": 0.3}   # Break live aus dem Audio mitten im Lied: Kugel leuchtet
 mid = next(b for b in loud if b > 64)
