@@ -1,5 +1,5 @@
 """Show-Motor: verbindet Titel und Position (AirPlay), Tempo (FreqBlog), Live-Audio und die Show-Regeln (show.py) und
-gibt 40 Bilder pro Sekunde an Köpfe, Laser und Lampen."""
+gibt 25 Bilder pro Sekunde an Köpfe, Laser und Lampen."""
 from collections import deque
 import threading
 import time
@@ -302,7 +302,7 @@ def _show_loop(prof, t0, stop):
         if frame_times and now - frame_times[-1] > 0.3:   # Show hing: ins Log
             print(f"Show hing {now - frame_times[-1]:.1f} s", flush=True)
         frame_times.append(now)
-        if now - fps_t >= 2.0:                 # Bildrate für die Anzeige (Soll: 40)
+        if now - fps_t >= 2.0:                 # Bildrate für die Anzeige (Soll: FPS)
             BEAT["fps"] = round(frames / (now - fps_t), 1)
             BEAT["bilder"] = heads.gaps(frame_times)
             frames, fps_t = 0, now

@@ -35,7 +35,6 @@ SENT = deque(maxlen=1000)    # Zeitpunkte der Art-Net-Sendungen (für die Messun
 DROPPED = {}                 # Knoten → verworfene Pakete (Knoten aus oder nicht erreichbar)
 MANUAL = {"at": 0.0}         # letzte Bedienung von Hand (Köpfe/Laser einrichten): dann wird auch ohne Party gesendet
 MANUAL_SEC = 300.0
-LASER_PERIOD = 1.0 / 25     # der Empfänger des Lasers schafft nur 25 Bilder/s
 AFTER_STOP = party.PARK_SEC + 2.0   # nach dem Party-Stopp noch senden: Köpfe dunkel in die Parkposition
 
 
@@ -74,7 +73,7 @@ def sender(stop):
             DROPPED[node] = DROPPED.get(node, 0) + 1
 
     seq = 1
-    laser_at = heads_at = 0.0  # letzte Sendung an den Laser bzw. die Köpfe
+    sent_at = 0.0             # letzte Sendung
     laser_off = 0             # nach dem Abschalten des Lasers in der Oberfläche noch so viele Bilder „aus“ senden
     while not stop.is_set():
         heads.FRAME.wait(1.0 / FPS)
@@ -82,15 +81,16 @@ def sender(stop):
         if not sending():
             laser_off = 0
             continue
-        # Köpfe mit höchstens kopf_fps Bildern/s (40 oder 25), gesendet wird das jeweils neueste
-        if time.monotonic() - heads_at >= 1.0 / SETTINGS["kopf_fps"] - 0.003:
-            heads_at = time.monotonic()
-            SENT.append(time.time())           # Messung der Ruckler: Sendungen an die Köpfe
-            record.sent(SENT[-1])
-            for k, head in heads.HEADS.items():
-                with head.lock:
-                    data = bytes(head.buf)
-                send(data, config.UNIVERSE[k], config.NODES[k])
+        # Höchstens FPS Bilder/s, auch wenn Show und Test zugleich Bilder liefern: gesendet wird das jeweils neueste
+        if time.monotonic() - sent_at < 1.0 / FPS - 0.003:
+            continue
+        sent_at = time.monotonic()
+        SENT.append(time.time())
+        record.sent(SENT[-1])
+        for k, head in heads.HEADS.items():
+            with head.lock:
+                data = bytes(head.buf)
+            send(data, config.UNIVERSE[k], config.NODES[k])
         on = SETTINGS["laser"] or lasertest.active()
         if on or laser_off > 0:
             # Nur senden, wenn freigegeben (oder im Laser-Test); sonst behält HA den Laser. Beim Abschalten noch 1 s
@@ -101,14 +101,9 @@ def sender(stop):
                 if laser_off == FPS:
                     laser.off()
                 laser_off -= 1
-            # Laser höchstens 25 Bilder/s: Mehr schafft sein Empfänger nicht, sonst staut es sich dort, und der Laser
-            # hängt zeitweise (01.12.2026). Die Show rechnet weiter mit 40 Bildern/s, gesendet wird das jeweils neueste
-            now = time.monotonic()
-            if now - laser_at >= LASER_PERIOD - 0.003:
-                laser_at = now
-                with laser.LOCK:
-                    data = bytes(laser.BUF)
-                send(data, config.LASER[1], config.LASER[0])
+            with laser.LOCK:
+                data = bytes(laser.BUF)
+            send(data, config.LASER[1], config.LASER[0])
         seq = (seq + 1) % 256 or 1
     for sock in socks.values():
         sock.close()

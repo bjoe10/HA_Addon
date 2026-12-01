@@ -5,7 +5,7 @@ import time
 from datetime import datetime
 
 import config
-from artnet import Head
+from artnet import FPS, Head
 from geometry import pan_tilt
 from settings import SETTINGS
 
@@ -63,8 +63,9 @@ _VEL = {}
 # bei einem Sprung kurz ein weiter entferntes Ziel vorgeben, dann das echte.
 KICK_FAKTOR = 1.5      # Zusatzweg als Vielfaches des Sprungs (1,5 = Ziel liegt beim 2,5-fachen)
 KICK_ZEIT = 0.12       # Sekunden
-KICK_AB_PAN = 450      # ab ca. 4° Pan in einem Bild gilt es als Sprung
-KICK_AB_TILT = 1760    # ab ca. 4° Tilt
+# ab ca. 4° Pan bzw. Tilt je 1/40 s gilt es als Sprung (gemessen bei 40 Bildern/s, auf die Bildrate umgerechnet)
+KICK_AB_PAN = round(450 * 40 / FPS)
+KICK_AB_TILT = round(1760 * 40 / FPS)
 VOR_MAX_PAN = 1700     # Vorsteuerung höchstens ca. 15° Pan
 VOR_MAX_TILT = 6600    # bzw. ca. 15° Tilt
 

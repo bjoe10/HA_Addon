@@ -403,7 +403,7 @@ record.sent(time.time())
 record.mark(kind="haenger")
 time.sleep(3.5)
 bi = engine.BEAT.get("bilder")
-assert bi and 37 <= bi["fps"] <= 41 and bi["ruckler"] == 0, bi
+assert bi and engine.FPS - 2 <= bi["fps"] <= engine.FPS + 1 and bi["ruckler"] == 0, bi
 assert heads.FRAME.is_set() or True
 engine.halt_beat()
 record.stop()

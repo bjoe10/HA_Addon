@@ -181,7 +181,7 @@ $('phrase').innerHTML = Array.from({length: 8}, (_, i) => `<div class="bar${i ==
 // Technik: Bildrate der Show, Lücken beim Senden, Beat This, Eingangsrate des Tons
 function technikText(d) {
   const parts = [];
-  if (d.fps) parts.push(`Show ${d.fps} Bilder/s` + (d.fps < 25 ? ' (zu wenig, Soll 40)' : ''));
+  if (d.fps) parts.push(`Show ${d.fps} Bilder/s` + (d.fps < 20 ? ' (zu wenig, Soll 25)' : ''));
   if (d.bilder) parts.push(`größte Lücke der Show ${d.bilder.max_ms} ms`);
   const sd = d.senden;
   if (sd) {

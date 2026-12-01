@@ -1,11 +1,11 @@
 """Kopf-Test: Beide Köpfe fahren gleichmäßig einen Kreis an der TV-Wand und blinken im festen Takt. Hängt der
-Empfänger, bleibt der Kreis kurz stehen und springt, oder ein Blinken kommt zu spät. Zum Vergleich von 40 und 25
-Bildern/s (Einstellung kopf_fps)."""
+Empfänger, bleibt der Kreis kurz stehen und springt, oder ein Blinken kommt zu spät."""
 import math
 import threading
 import time
 
 import heads
+from artnet import FPS
 from geometry import pan_tilt
 
 STATE = {"on": False, "t0": 0.0, "umlauf": 4.0, "blinken": True}
@@ -58,10 +58,10 @@ def frame(t):
 
 
 def loop():
-    """40 Bilder/s im festen Raster; der Sender schickt davon so viele, wie kopf_fps erlaubt."""
+    """FPS Bilder/s im festen Raster; jedes Bild geht sofort raus."""
     nxt = time.monotonic()
     while True:
-        nxt += 0.025
+        nxt += 1.0 / FPS
         time.sleep(max(0.0, nxt - time.monotonic()))
         if time.monotonic() - nxt > 0.1:
             nxt = time.monotonic()

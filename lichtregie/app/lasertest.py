@@ -5,6 +5,7 @@ import time
 
 import config
 import heads
+from artnet import FPS
 import jsonfile
 import laser
 import show
@@ -121,11 +122,11 @@ def active():
 
 
 def loop():
-    """40 Bilder pro Sekunde im festen Raster, solange der Test an ist. Jedes Bild geht sofort raus (heads.FRAME
-    weckt den Sender); ohne das liefen Test und Sender je mit eigenem 25-ms-Takt, und ab und zu fiel ein Bild aus."""
+    """FPS Bilder pro Sekunde im festen Raster, solange der Test an ist. Jedes Bild geht sofort raus (heads.FRAME
+    weckt den Sender); ohne das liefen Test und Sender je mit eigenem Takt, und ab und zu fiel ein Bild aus."""
     nxt = time.monotonic()
     while True:
-        nxt += 0.025
+        nxt += 1.0 / FPS
         time.sleep(max(0.0, nxt - time.monotonic()))
         if time.monotonic() - nxt > 0.1:            # lange gestanden: Raster neu ansetzen statt aufzuholen
             nxt = time.monotonic()

@@ -3,7 +3,7 @@ import struct
 import threading
 
 ART_PORT = 6454
-FPS = 40
+FPS = 25    # Bilder pro Sekunde für Show, Köpfe und Laser (die ESP-Empfänger schaffen 25 sicher, 01.12.2026)
 
 
 def artdmx(universe, data, seq):

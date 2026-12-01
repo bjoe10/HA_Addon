@@ -217,7 +217,7 @@ Das Sofa ist ohnehin nicht erreichbar.
 
 ```
 AirPlay (Music Assistant) ─┬▶ Titel ─▶ Tempo (FreqBlog) ─▶ Song-Thema ─▶ Show-Regeln ─▶ Köpfe/Laser per Art-Net
-                           ├▶ Position im Lied ─────────────────────┐        │          (40 Bilder/s, nur in der Party)
+                           ├▶ Position im Lied ─────────────────────┐        │          (25 Bilder/s, nur in der Party)
                            └▶ Ton ─▶ Analyse + Beat This ─▶ Schlagzählung ┘        └▶ Lampen und LED-Streifen über HA
 ```
 

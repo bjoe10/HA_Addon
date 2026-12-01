@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.4
+
+- **Alles fest 25 Bilder/s:** Show, Köpfe, Laser und die Tests rechnen und senden 25 statt 40 Bilder pro Sekunde
+  (die ESP-Empfänger schaffen 25 sicher; bei den Köpfen kein sichtbarer Unterschied). Entlastet Pi, WLAN und
+  Empfänger. Die Sprungerkennung für den Anschub ist auf die Bildrate umgerechnet. Die Einstellung 40/25 aus 0.13.3
+  entfällt wieder.
+
 ## 0.13.3
 
 - **Kopf-Test** (Einrichten): Beide Köpfe fahren gleichmäßig einen Kreis um die TV-Mitte (2, 4 oder 8 s je Runde) und
