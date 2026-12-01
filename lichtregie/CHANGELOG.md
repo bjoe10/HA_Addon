@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.5
+
+- **Liedkarte, ruhige Strophe nur im Vergleich:** Eine Strophe gilt nur noch als ruhig (Köpfe atmen, halbes Tempo),
+  wenn sie deutlich weniger Kicks hat als der kräftigste Teil des Liedes. Fand die Kick-Erkennung im ganzen Lied
+  kaum Kicks (z. B. Remix, Hip-Hop), atmeten die Köpfe mit Karte fast das ganze Lied.
+
 ## 0.13.4
 
 - **Alles fest 25 Bilder/s:** Show, Köpfe, Laser und die Tests rechnen und senden 25 statt 40 Bilder pro Sekunde

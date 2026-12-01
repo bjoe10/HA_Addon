@@ -594,7 +594,11 @@ def _look_map(prof, b, st, karte, i, loud, luck):
                   gobo="zittern1" if scene["gobo"] != "offen" else None, strobe=1.0 < left <= 2.0,
                   sammeln=0.6 * rise, left=left)
         return st
-    calm = cur.get("kicks", 1.0) < 0.4             # Strophe ohne durchgehende Kicks: ruhiger bewegen
+    # Strophe ohne durchgehende Kicks: ruhiger bewegen. Nur im Vergleich zum Lied: Findet die Kick-Erkennung im ganzen
+    # Lied kaum Kicks (Remix, Hip-Hop), atmeten bis 0.13.4 die Köpfe fast das ganze Lied (Enth E Nd, 01.12.2026)
+    k = cur.get("kicks", 1.0)
+    ref = max((s.get("kicks", 1.0) for s in karte), default=1.0)
+    calm = k < 0.4 and ref >= 0.6 and k < 0.5 * ref
     if in_ph < BAR or into < BAR:                                             # Motiv am Anfang
         st.update(teil="Motiv", motiv=True, farbe="accent", strobe=loud and not calm and luck < 0.35 and in_ph < 1)
         return st

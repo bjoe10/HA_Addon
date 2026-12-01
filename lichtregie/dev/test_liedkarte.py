@@ -123,6 +123,8 @@ def test_show_uses_map():
     prof = show.profile("A|Lied", {"bpm": BPM, "energy": 0.8}, duration=80 * 4 * 60 / BPM)
     prof["karte"] = [dict(s, kicks=0.1) if s["name"] == "Strophe" else s for s in secs]   # Strophe ohne Kicks
     assert show.look(prof, 32 + 8)["tempo"] == 0.5 and show.look(prof, 32 + 8)["dim"] == "atmen"
+    prof["karte"] = [dict(s, kicks=0.1 if s["name"] == "Strophe" else 0.3) for s in secs]   # kaum Kicks im ganzen Lied
+    assert show.look(prof, 32 + 8)["dim"] != "atmen", "Lied ohne erkannte Kicks darf nicht durchgehend atmen"
     prof["karte"] = secs
     teil = lambda b, live=None: show.look(prof, b, live)["teil"]       # noqa: E731
     assert teil(10) == "Intro"
