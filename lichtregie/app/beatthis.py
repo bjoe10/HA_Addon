@@ -11,7 +11,9 @@ Faltungen und Teil-Transformern über Frequenz und Zeit, 6 Transformer-Schichten
 für Schlag und „1“; lange Stücke in Abschnitten zu 1500 Bildern (30 s). Nachbearbeitung „minimal“ (Spitzen über
 50 % innerhalb ±70 ms, die „1“ auf den nächsten Schlag gelegt).
 """
+import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +26,20 @@ CHUNK = 1500
 BORDER = 6
 HEAD_DIM = 32
 EPS_BN = 1e-5
+# Eigene Threads für die großen Einzelschritte (Softmax, GELU): Sie laufen in numpy nur auf einem Kern, mehr
+# BLAS-Threads helfen dort nicht (gemessen 02.12.2026). numpy gibt dabei den GIL frei. Der Worker setzt
+# BEATTHIS_THREADS (und BLAS auf 1 Thread, dessen wartende Threads sonst Kerne belegen)
+THREADS = max(1, int(os.environ.get("BEATTHIS_THREADS", "1")))
+_POOL = ThreadPoolExecutor(THREADS) if THREADS > 1 else None
+
+
+def _par_rows(fn, x):
+    """fn auf Teile entlang der ersten Achse, parallel; Ergebnis wie fn(x)."""
+    n = x.shape[0]
+    if _POOL is None or n < 4 * THREADS:
+        return fn(x)
+    parts = np.array_split(np.arange(n), THREADS)
+    return np.concatenate(list(_POOL.map(lambda q: fn(x[q[0]:q[-1] + 1]), parts)), axis=0)
 
 
 def _erf(x):
@@ -109,24 +125,32 @@ class BeatThis:
         cos, sin = self._rotary(n)
         q = q * cos + self._rot_half(q) * sin
         k = np.ascontiguousarray((k * cos + self._rot_half(k) * sin).transpose(0, 1, 3, 2))   # (N, h, 32, n)
-        out = np.empty_like(q)
-        step = max(1, int(8e6 // (h * n * n)))                 # Speicher der Aufmerksamkeitsmatrix begrenzen
-        scale = np.float32(HEAD_DIM ** -0.5)
-        for i in range(0, N, step):
-            s = (q[i:i + step] * scale) @ k[i:i + step]
+        q = np.ascontiguousarray(q * np.float32(HEAD_DIM ** -0.5))
+        out = np.empty(q.shape, dtype=np.float32)              # C-Reihenfolge: of ist eine Sicht darauf
+        qf, kf, vf, of = (a.reshape((N * h,) + a.shape[2:]) for a in (q, k, v, out))
+        step = max(1, int(8e6 // (THREADS * n * n)))           # Speicher der Aufmerksamkeitsmatrix begrenzen
+
+        def job(i):
+            s = qf[i:i + step] @ kf[i:i + step]
             s -= s.max(axis=-1, keepdims=True)
             np.exp(s, out=s)
-            s /= s.sum(axis=-1, keepdims=True)
-            out[i:i + step] = s @ v[i:i + step]
+            of[i:i + step] = (s @ vf[i:i + step]) / s.sum(axis=-1, keepdims=True)
+        if _POOL is None:
+            for i in range(0, N * h, step):
+                job(i)
+        else:
+            list(_POOL.map(job, range(0, N * h, step)))
         gates = 1.0 / (1.0 + np.exp(-self._lin(xn, name + ".to_gates")))   # (N, n, h)
         out = out * gates.transpose(0, 2, 1)[..., None]
         out = out.transpose(0, 2, 1, 3).reshape(N, n, h * HEAD_DIM)
         return out @ self.w[name + ".to_out.0.weight"].T
 
     def _ff(self, x, name):
-        y = self._rms(x, self.w[name + ".net.0.gamma"])
-        y = gelu(self._lin(y, name + ".net.1"))
-        return self._lin(y, name + ".net.4")
+        def f(z):
+            y = self._rms(z, self.w[name + ".net.0.gamma"])
+            y = gelu(self._lin(y, name + ".net.1"))
+            return self._lin(y, name + ".net.4")
+        return _par_rows(f, x)
 
     def _conv(self, x, name, kh, sh):
         """x: (C, F, T); Kern (kh, 3), Schritt (sh, 1), Rand (0, 1), ohne Bias → (O, F', T)."""
@@ -226,6 +250,10 @@ class BeatThis:
         if len(beats):
             downs = np.unique(beats[np.argmin(np.abs(beats[None, :] - downs[:, None]), axis=1)]) if len(downs) \
                 else downs
+        # Wahrscheinlichkeit „1“ je Schlag: größter Wert ±2 Bilder um den Schlag (für die Abstimmung über die „1“)
+        idx = np.clip(np.round(beats * FPS).astype(int), 0, len(down) - 1)
+        mx = np.array([down[max(0, i - 2):i + 3].max() for i in idx]) if len(idx) else np.zeros(0)
+        self.pdown = 1.0 / (1.0 + np.exp(-np.clip(mx, -50, 50)))
         return beats, downs
 
 
@@ -256,7 +284,8 @@ def _serve():
             print(f"Beat This: {len(x) / 44100:.0f} s Ton in {time.perf_counter() - t0:.1f} s ({tm})", file=sys.stderr,
                   flush=True)
             out.write(json.dumps({"beats": [round(float(t), 4) for t in beats],
-                                  "downs": [round(float(t), 4) for t in downs]}) + "\n")
+                                  "downs": [round(float(t), 4) for t in downs],
+                                  "pdown": [round(float(p), 3) for p in model.pdown]}) + "\n")
             out.flush()
 
 

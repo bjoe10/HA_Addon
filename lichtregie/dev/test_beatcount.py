@@ -249,4 +249,89 @@ d = jsonfile.load(raster.FILE)
 d["A|E"] = {"bpm": 128.0, "shift": -1530.0, "hand": False}
 jsonfile.save(raster.FILE, d)
 assert raster.get("A|E", 128.0) is None
+
+
+# „1“ aus Beat This (0.14.0): an der eigenen Zählung abgelesen und über das Lied abgestimmt
+def counted(c, t0, secs, true_shift=0.0):
+    """Zählung läuft secs Sekunden bei 120 BPM eingerastet; Schlag 0 zur Zeit t0 (+ true_shift Schläge)."""
+    for i in range(int(secs * 25)):
+        now = t0 + i / 25
+        bt = (now - t0) / 0.5 + true_shift
+        c.update(now, bt, bt % 1.0, 0.0, 0.0, 120.0)
+    return now
+
+
+def window(t_end, n_beats=32, first_one=0, extra=None, missing=None):
+    """Modell-Schläge und „1“ der letzten n_beats bis t_end (120 BPM); „1“ auf Schlag first_one mod 4."""
+    beats = [t_end - 0.5 * k for k in range(n_beats)][::-1]
+    downs = [t for t in beats if round((t - T0) / 0.5) % 4 == first_one]
+    if extra is not None:
+        beats = sorted(beats + [extra])
+    if missing is not None:
+        beats = [t for t in beats if abs(t - missing) > 0.01]
+    return beats, downs
+
+
+T0 = 10000.0
+# 1. Zusätzlicher oder fehlender Modell-Schlag am Fensterende: keine Verschiebung (bis 0.13.9: ±1)
+for kind in ("extra", "missing"):
+    c = BeatCounter()
+    now = counted(c, T0, 30)
+    c.bar_model = c.bar_locked = True
+    beats, downs = window(now - 1.0, extra=now - 1.25 if kind == "extra" else None,
+                          missing=now - 1.5 if kind == "missing" else None)
+    assert c.model_anchor(now, downs, 120.0, beats) == 0, (kind, c.events)
+# 2. Feste „1“: ein abweichendes Ergebnis verschiebt nicht, erst das zweite
+c = BeatCounter()
+now = counted(c, T0, 30)
+assert c.model_anchor(now, window(now - 1.0)[1], 120.0) == 0 and c.bar_model
+now = counted(c, T0, 50)
+assert c.model_anchor(now, window(now - 1.0, first_one=1)[1], 120.0) == 0, "eins abweichend verschiebt schon"
+now = counted(c, T0, 70)
+s = c.model_anchor(now, window(now - 1.0, first_one=1)[1], 120.0)
+assert s == -1, (s, c.votes)
+# 3. Ohne feste „1“: klares erstes Ergebnis gilt sofort; schwaches nur, wenn eindeutig, und nicht als Beat This
+c = BeatCounter()
+now = counted(c, T0, 12)
+s = c.model_anchor(now, window(now - 1.0, n_beats=14, first_one=2)[1], 120.0, weight=0.5)
+assert s == 2 and c.bar_locked and not c.bar_model, (s, c.events)
+now = counted(c, T0, 30, true_shift=2)
+assert c.model_anchor(now, window(now - 1.0, first_one=2)[1], 120.0) == 0 and c.bar_model
+# 4. Gespeichertes Raster: ein abweichendes Ergebnis verschiebt nicht, das zweite übereinstimmende schon
+c = BeatCounter()
+c.load_saved(0.0, False, T0)
+now = counted(c, T0, 30)
+res = []
+for k in range(2):
+    now = counted(c, T0, 50 + 20 * k)
+    res.append(c.model_anchor(now, window(now - 1.0, first_one=3)[1], 120.0))
+assert res == [0, 1], (res, c.votes)
+# 5. Mit Wahrscheinlichkeiten je Schlag: alle Schläge stimmen gewichtet
+c = BeatCounter()
+now = counted(c, T0, 30)
+beats, _ = window(now - 1.0)
+pd = [0.9 if round((t - T0) / 0.5) % 4 == 1 else 0.05 for t in beats]
+assert c.model_anchor(now, [], 120.0, beats, pd) == -1
+# 6. Phrasenwechsel mit Beat-This-„1“: erst der zweite mit derselben Korrektur verschiebt
+c = BeatCounter()
+c.bar_model = c.bar_locked = True
+shifts = []
+for i in range(25 * 80):
+    now = 20000.0 + i / 25
+    bt = (now - 20000.0) / 0.5
+    change = 0.0
+    if i in (25 * 14, 25 * 30):                     # Wechsel jeweils bei Schlag 28 bzw. 60 (ein Takt zu früh)
+        change = now
+    c.update(now, bt, bt % 1.0, 0.0, change or (c.seen_change if c.seen_change else 0.0), 120.0)
+moves = [e for e in c.events if "Phrasenwechsel" in e[1]]
+assert len(moves) == 1, c.events
+c2 = BeatCounter()
+c2.load_saved(0.0, False, 0.0)
+for i in range(25 * 40):
+    now = 30000.0 + i / 25
+    bt = (now - 30000.0) / 0.5
+    c2.update(now, bt, bt % 1.0, 0.0, now if i == 25 * 14 else c2.seen_change, 120.0)
+assert not [e for e in c2.events if "Phrasenwechsel" in e[1]], c2.events
+assert c.last_shift_t is not None
+print("„1“ aus Beat This: Abstimmung, Zusatz-/Fehlschlag, schwaches Ergebnis, Raster, Phrasenwechsel ok")
 print("Schlagzählung ok")

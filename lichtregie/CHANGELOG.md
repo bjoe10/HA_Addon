@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.0
+
+- **„1“ springt nicht mehr hin und her:** Die Lage der „1“ wurde durch Rückwärtszählen der Modell-Schläge vom
+  Fensterende bestimmt; ein einziger fehlender oder zusätzlicher Schlag verschob alle „1“ um einen Schlag
+  („Takt-Anker ±1“ im Wechsel). Jetzt wird jede „1“ an der eigenen Zählung abgelesen (welcher Schlag war zu ihrer
+  Zeit), unabhängig von fehlenden Schlägen und halbem Tempo. Alle Schläge stimmen ab, gewichtet mit der
+  Wahrscheinlichkeit „1“ aus Beat This, und die Stimmen sammeln sich über das Lied: Steht die „1“ schon fest
+  (Beat This oder gespeichertes Raster), verschiebt erst ein zweites übereinstimmendes Ergebnis. Ergebnisse, die
+  ankommen, während der Takt nicht eingerastet ist, zählen jetzt auch.
+- **Phrasenwechsel bestätigt:** Mit fester „1“ verschiebt ein Klangwechsel die Phrase erst, wenn ein zweiter
+  dieselbe Korrektur verlangt (Fills vor der Grenze gaben „Phrasenwechsel −4“). Mit gespeichertem Raster oder „1“
+  von Hand verschieben Phrasenwechsel gar nicht mehr.
+- **Raster erst speichern, wenn es ruhig ist:** 30 s ohne Verschiebung der Zählung.
+- **Beat This schneller, 3 Kerne:** Aufmerksamkeit und Feed-Forward rechnen in eigenen Threads (Ergebnis gleich,
+  Abweichung unter 0,0001); BLAS mit 1 Thread. Rechenzeit steht wie bisher im Log („Beat This: 16 s Ton in … s“).
+- **Erste „1“ früher:** Schon nach 8 s Ton ein kurzes Fenster als vorläufige „1“ (nur wenn ganz eindeutig und noch
+  keine „1“ feststeht), sobald 16 s da sind sofort das volle Fenster. Bisher kam die erste „1“ nach ~23 s.
+- **Log-Hinweis**, wenn die Live-Analyse dauerhaft einen halben Schlag neben Beat This liegt (Snare statt Kick).
+
 ## 0.13.9
 
 - **Köpfe gleiten über Korrekturen:** Springt die Zählung (Takt-Anker von Beat This, Phrasenwechsel, Liedposition),

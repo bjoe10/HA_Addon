@@ -5,6 +5,8 @@ import math
 import threading
 import time
 
+import numpy as np
+
 import airplay
 import config
 import ha
@@ -246,8 +248,18 @@ def _show_loop(prof, t0, stop):
                     AUDIO.set_bpm_hint(bpm)
                     BEAT["lied"] = dict(BEAT["lied"] or {}, bpm=round(bpm, 1), tempo_quelle="Beat This")
                     save_tempo_fix(*BEAT["start"][:2], bpm)
-                if locked:
-                    b += counter.model_anchor(t_a, st["eins"], bpm, st["beats"])
+                # „1“ abstimmen, auch ohne eingerasteten Takt (bis 0.13.9 ging das Ergebnis dann verloren); die Zählung
+                # liest jede „1“ an ihrem eigenen Verlauf ab, halbes Tempo und fehlende Schläge stören nicht
+                b += counter.model_anchor(t_a, st["eins"], bpm, st["beats"], st.get("pdown") or None,
+                                          0.5 if st.get("schwach") else 1.0)
+                if locked and len(st["beats"]) >= 8 and not st.get("schwach"):
+                    # Prüfung: Liegen die Schläge von Beat This auf den Schlägen der Live-Analyse? Die kann auf die
+                    # Snare zwischen den Schlägen einrasten (halber Schlag daneben). Erst nur ins Log
+                    off = np.array([(AUDIO.phase(t) + 0.5) % 1.0 - 0.5 for t in st["beats"]])
+                    med = float(np.median(off))
+                    if abs(med) > 0.25 and np.mean(np.abs(off - med) < 0.15) > 0.6:
+                        print(f"Phase der Live-Analyse {med:+.2f} Schläge neben Beat This: {BEAT['start'][0]}",
+                              flush=True)
             if counter.audio_off:              # Audio-Takt läuft nicht mit der Musik: nicht als eingerastet werten
                 locked = False
         else:
@@ -258,7 +270,10 @@ def _show_loop(prof, t0, stop):
                   or quiet > QUIET_PAUSE)
         # Raster merken: „1“ bestätigt (Beat This, von Hand oder schon gespeichert), Takt aus dem Ton eingerastet und
         # die Position von AirPlay bekannt. Dann ist b − b_pos die feste Verschiebung für dieses Lied
-        if (song_key and pos is not None and locked and not paused and now - saved_at > 10.0
+        # Erst speichern, wenn die Zählung 30 s nicht verschoben wurde: Eine einzelne falsche Korrektur spät im Lied
+        # verdarb sonst den Start beim nächsten Abspielen
+        calm = counter.last_shift_t is None or t_a - counter.last_shift_t > 30.0
+        if (song_key and pos is not None and locked and not paused and now - saved_at > 10.0 and calm
                 and (counter.bar_model or counter.bar_manual or counter.bar_saved) and raster.plausible(b - b_pos)):
             saved_at = now
             raster.save(song_key, bpm, b - b_pos, counter.bar_manual)

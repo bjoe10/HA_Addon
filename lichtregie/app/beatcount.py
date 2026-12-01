@@ -25,6 +25,12 @@ DROP_MAX_SHIFT = 12  # weiter verschiebt ein Drop die Zählung nicht
 DROP_GAP = 64        # höchstens ein Drop-Anker in so vielen Schlägen: Bei pumpendem Bass meldete die Analyse alle paar
                      # Sekunden einen Drop, jeder zog die Zählung an den Phrasenanfang zurück, die Show stand still
 CHANGE_WINDOW = 3.0  # Phrasenwechsel zählt nur so nahe an einer erwarteten Grenze
+HIST_SEC = 45.0      # so lange merkt sich die Zählung, welcher Schlag wann war (für die „1“ aus Beat This)
+VOTE_DECAY = 0.6     # Stimmen für die Lage der „1“: ältere Ergebnisse zählen so viel weniger je neuem Ergebnis
+VOTE_RATIO = 1.5     # verschoben wird erst, wenn eine andere Lage so viel mehr Stimmen hat als die jetzige …
+VOTE_NET = 4.0       # … und mindestens so viele Stimmen (≈ deutliche „1“-Schläge) Vorsprung
+SAVED_PRIOR = 8.0    # Stimmen, mit denen ein gespeichertes Raster startet
+PHRASE_CONFIRM = 2 * PHRASE + 8   # zweiter Phrasenwechsel mit derselben Korrektur innerhalb so vieler Schläge
 
 
 class BeatCounter:
@@ -51,6 +57,10 @@ class BeatCounter:
         self.bar_model = False        # „1“ aus Beat This (hat Vorrang vor dem Klangwechsel)
         self.bar_saved = False        # „1“ und Phrase aus dem gespeicherten Raster (raster.py)
         self.model_share = 0.0
+        self.hist = []                # [Zeit, Schlag] der letzten HIST_SEC (bei Verschiebungen mitgeführt)
+        self.votes = np.zeros(BAR)    # Stimmen je Lage der „1“ (Index = Schlag modulo 4 der „1“-Schläge)
+        self.last_shift_t = None      # Zeit der letzten Verschiebung (Raster erst speichern, wenn es ruhig ist)
+        self.phrase_pending = None    # (Korrektur, Schlag) des letzten noch unbestätigten Phrasenwechsels
 
     def shift(self, s, now, why="von Hand"):
         """Zählung um s Schläge verschieben (z. B. nach dem Break, wenn der Einsatz nicht stimmt)."""
@@ -62,6 +72,7 @@ class BeatCounter:
         self.offset = float(shift)
         self.bar_locked = self.bar_saved = True
         self.bar_manual = bool(hand)
+        self.votes[0] += SAVED_PRIOR
         self.events.append((now, "Raster aus dem Speicher"))
 
     def bar_info(self):
@@ -70,33 +81,52 @@ class BeatCounter:
                   else "gespeichert" if self.bar_saved else "geschätzt")
         return {"quelle": source, "deutlich": round(self.model_share, 2)}
 
-    def model_anchor(self, now, downs, bpm, beats=None):
-        """„1“-Schläge aus Beat This (Uhrzeit der Analyse): Liegt die große Mehrheit auf derselben Position im
-        Takt, wird sie zur „1“. Rückgabe: Verschiebung in Schlägen (meist 0).
-        Mit `beats` (Schläge des Modells) wird vom letzten Modell-Schlag aus in Modell-Schlägen zurückgezählt:
-        unabhängig davon, ob das Tempo aus der Datenbank genau stimmt (bei 1 % daneben sind 30 s schon fast ein
-        Schlag). Nur „1“-Schläge aus diesem Lied (ab dem Start dieser Zählung) zählen."""
-        if self.bar_manual or self.last_b is None or not downs:
+    def model_anchor(self, now, downs, bpm, beats=None, pdown=None, weight=1.0):
+        """„1“ aus Beat This (Uhrzeit der Analyse). Rückgabe: Verschiebung in Schlägen (meist 0).
+        Jede „1“ wird an der eigenen Zählung abgelesen (welcher Schlag war zu ihrer Zeit?), nicht durch Zählen der
+        Modell-Schläge: Bis 0.13.9 verschob ein einziger fehlender oder zusätzlicher Schlag am Fensterende alle „1“
+        um einen Schlag, und die Zählung sprang ±1 hin und her (gefunden 02.12.2026). Mit pdown (Wahrscheinlichkeit
+        „1“ je Modell-Schlag) stimmen alle Schläge gewichtet ab, sonst die „1“-Schläge.
+        Stimmen sammeln sich über das Lied (ältere zählen weniger). Steht die „1“ noch nicht fest, gilt ein klares
+        erstes Ergebnis sofort; sonst wird erst verschoben, wenn eine andere Lage deutlich mehr Stimmen hat.
+        weight < 1: schwaches Ergebnis (kurzes Fenster am Liedanfang)."""
+        if self.bar_manual or self.last_b is None:
             return 0
-        beat = 60.0 / bpm
-        downs = [t for t in downs if t >= (self.first_t or 0.0) + 1.0]
-        if beats is not None and len(beats) >= 8:
-            beats = np.asarray(sorted(beats))
-            t_last = beats[-1]
-            k_last = round(self.last_b - (self.last_t - t_last) / beat)
-            res = []
-            for t in downs:
-                n = int(np.sum((beats > t + 0.5 * beat) & (beats <= t_last + 0.01)))
-                res.append((k_last - n) % BAR)
+        start = (self.first_t or 0.0) + 1.0            # nur „1“ aus diesem Lied
+        if pdown is not None and beats is not None and len(pdown) == len(beats):
+            cand = [(t, float(p)) for t, p in zip(beats, pdown) if t >= start]
         else:
-            res = [round(self.last_b - (self.last_t - t) / beat) % BAR for t in downs]
-        if len(res) < 3:
+            cand = [(t, 1.0) for t in (downs or []) if t >= start]
+        w = np.zeros(BAR)
+        n = 0
+        h = np.asarray(self.hist)
+        for t, p in cand:
+            bt = self.beat_at(t, h)
+            if bt is None or abs(bt - round(bt)) > 0.3:   # liegt nicht auf einem gezählten Schlag: keine Stimme
+                continue
+            w[int(round(bt)) % BAR] += p
+            n += p >= 0.5
+        if n < 3:
             return 0
-        best = max(range(BAR), key=res.count)
-        self.model_share = res.count(best) / len(res)
-        if self.model_share < 0.7:
-            return 0
-        self.bar_locked = self.bar_model = True
+        best = int(np.argmax(w))
+        share = w[best] / w.sum()
+        self.model_share = round(float(share), 2)
+        established = self.bar_model or self.bar_saved
+        self.votes = self.votes * VOTE_DECAY + weight * w
+        if weight < 1.0:                               # schwach: nur ohne feste „1“ und nur ganz eindeutig
+            if established or share < 0.95:
+                return 0
+            self.bar_locked = True
+        elif not established:
+            if share < 0.7:
+                return 0
+            self.bar_locked = self.bar_model = True
+        else:
+            best = int(np.argmax(self.votes))
+            if not (best and self.votes[best] > VOTE_RATIO * self.votes[0]
+                    and self.votes[best] - self.votes[0] >= VOTE_NET):
+                best = 0
+            self.bar_model = True
         if self.audio_off:
             # Beat This bestätigt den Takt im Ton: die Audio-Zählung war richtig, die Position lag daneben → wieder an
             self.audio_off = False
@@ -106,14 +136,23 @@ class BeatCounter:
             return 0
         s = (-best) % BAR
         s = s - BAR if s > BAR // 2 else s
-        self._shift(s, now, "Takt-Anker (Beat This)")
+        self._shift(s, now, "Takt-Anker (Beat This)" + (" vorläufig" if weight < 1.0 else ""))
         self.last_b += s
         return s
+
+    def _renumber(self, s, now):
+        """Die Zählung springt um s: Verlauf und Stimmen in die neue Nummerierung umrechnen."""
+        for e in self.hist:
+            e[1] += s
+        if s % BAR:
+            self.votes = np.roll(self.votes, s)
+        self.last_shift_t = now
 
     def _shift(self, s, now, why):
         if self.count is not None:
             self.count += s
         self.offset += s
+        self._renumber(s, now)
         self.events.append((now, f"{why}: {s:+d} Schläge"))
         del self.events[:-5]
 
@@ -167,6 +206,7 @@ class BeatCounter:
                             s = BAR * round(self.diff / BAR) or s   # die „1“ nicht verschieben
                         self.count += s
                         b += s
+                        self._renumber(s, now)
                         self.diff -= s
                         self.far_since = None
                         self.last_fix = (now, s > 0)
@@ -191,9 +231,19 @@ class BeatCounter:
             self.seen_change = change_at
             b_c = b - (now - change_at) / beat
             err = round(b_c / PHRASE) * PHRASE - b_c
-            if self.bar_locked or self.bar_manual:
+            if self.bar_saved or self.bar_manual:
+                s, ok = 0, False                      # Raster gespeichert oder von Hand: Phrase steht fest
+            elif self.bar_locked:
                 s = BAR * round(err / BAR)            # nur um ganze Takte, und nur wenn er gut auf einer „1“ liegt
                 ok = abs(err - s) <= 1.0 and abs(err) <= BAR + 0.5
+                # Fills und Riser kurz vor der Grenze melden oft einen Wechsel einen Takt zu früh: erst verschieben,
+                # wenn ein zweiter Wechsel dieselbe Korrektur verlangt (bis 0.13.9: sofort, „Phrasenwechsel −4“)
+                if s and ok:
+                    pend = self.phrase_pending
+                    self.phrase_pending = (s, b_c)
+                    ok = pend is not None and pend[0] == s and 0 < b_c - pend[1] <= PHRASE_CONFIRM
+                    if ok:
+                        self.phrase_pending = None
             else:
                 s = round(err)
                 ok = abs(err) <= CHANGE_WINDOW
@@ -202,4 +252,14 @@ class BeatCounter:
                 b += s
         self.last_b, self.last_t = b, now
         self.first_t = self.first_t or now
+        self.hist.append([now, b])
+        while self.hist and self.hist[0][0] < now - HIST_SEC:
+            self.hist.pop(0)
         return b
+
+    def beat_at(self, t, h=None):
+        """Welcher Schlag (in der jetzigen Nummerierung) war zur Zeit t? None außerhalb des Verlaufs."""
+        h = np.asarray(self.hist) if h is None else h
+        if len(h) < 2 or not h[0, 0] <= t <= h[-1, 0]:
+            return None
+        return float(np.interp(t, h[:, 0], h[:, 1]))
