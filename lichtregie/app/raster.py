@@ -15,17 +15,28 @@ FILE = config.DATA / "raster.json"
 SAME_TEMPO = 0.002        # gespeichertes Raster gilt nur beim (fast) selben Tempo
 
 
+# Die Verschiebung zwischen Liedposition und Zählung ist höchstens eine Phrase. Mehr heißt: Die Position war falsch
+# (AirPlay nach Neustart im selben Lied noch mit altem Anfang), so ein Raster schickte die Show ins Outro (01.12.2026)
+MAX_SHIFT = 32.0
+
+
+def plausible(shift):
+    return abs(shift) <= MAX_SHIFT
+
+
 def get(key, bpm):
     """Gespeichertes Raster für dieses Lied und Tempo: {"bpm", "shift", "hand"} oder None."""
     r = jsonfile.load(FILE).get(key)
     if r and r.get("ganz"):     # aus der Vermessung des ganzen Liedes (0.12.0–0.12.2): lag daneben, nicht nutzen
         return None
-    if not r or not bpm or abs(r["bpm"] / bpm - 1.0) > SAME_TEMPO:
+    if not r or not bpm or abs(r["bpm"] / bpm - 1.0) > SAME_TEMPO or not plausible(r["shift"]):
         return None
     return r
 
 
 def save(key, bpm, shift, hand=False):
+    if not plausible(shift):
+        return
     data = jsonfile.load(FILE)
     old = data.get(key)
     new = {"bpm": round(float(bpm), 3), "shift": round(float(shift), 3), "hand": bool(hand)}

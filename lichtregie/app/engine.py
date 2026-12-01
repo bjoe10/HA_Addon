@@ -255,7 +255,7 @@ def _show_loop(prof, t0, stop):
         # Raster merken: „1“ bestätigt (Beat This, von Hand oder schon gespeichert), Takt aus dem Ton eingerastet und
         # die Position von AirPlay bekannt. Dann ist b − b_pos die feste Verschiebung für dieses Lied
         if (song_key and pos is not None and locked and not paused and now - saved_at > 10.0
-                and (counter.bar_model or counter.bar_manual or counter.bar_saved)):
+                and (counter.bar_model or counter.bar_manual or counter.bar_saved) and raster.plausible(b - b_pos)):
             saved_at = now
             raster.save(song_key, bpm, b - b_pos, counter.bar_manual)
             # Karte laden, sobald das Raster dieses Abspielens steht (beim Start fehlte es z. B. wegen leicht

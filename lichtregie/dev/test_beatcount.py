@@ -242,4 +242,11 @@ d = jsonfile.load(raster.FILE)
 d["A|C"] = {"bpm": 128.0, "shift": 3.0, "hand": False, "ganz": True}
 jsonfile.save(raster.FILE, d)
 assert raster.get("A|C", 128.0) is None
+# Unsinnige Verschiebung (falsche Liedposition beim Speichern): nicht speichern, nicht nutzen
+raster.save("A|D", 128.0, 1530.0)
+assert "A|D" not in jsonfile.load(raster.FILE)
+d = jsonfile.load(raster.FILE)
+d["A|E"] = {"bpm": 128.0, "shift": -1530.0, "hand": False}
+jsonfile.save(raster.FILE, d)
+assert raster.get("A|E", 128.0) is None
 print("Schlagzählung ok")

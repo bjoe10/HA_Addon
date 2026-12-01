@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.7
+
+- **Kein falsches Raster mehr:** Mit falscher Liedposition (AirPlay nach Neustart im selben Lied) wurde eine
+  Verschiebung von über 1000 Schlägen als Raster gespeichert; beim nächsten Abspielen sprang die Show sofort ins
+  Outro (Köpfe atmen, Laser aus). Verschiebungen über eine Phrase (32 Schläge) werden jetzt weder gespeichert noch
+  genutzt; vorhandene unsinnige Raster gelten nicht mehr.
+
 ## 0.13.6
 
 - **Show bleibt nicht mehr im Outro hängen:** Nach Neustart oder Zurückspulen im selben Lied rechnete AirPlay noch mit
