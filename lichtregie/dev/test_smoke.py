@@ -133,6 +133,23 @@ assert post("/api/liedkarte_neu", {})["ok"] and liedkarte.get("Test|Testlied") i
 assert engine.map_status()["abschnitte"] is None and "liedkarte" in server.status()
 post("/api/settings", {"liedkarte": False})
 print("Liedkarte: Schalter, Laden und neu lernen ok")
+# Beat This antwortet ohne Tempo (zu wenige Schläge): Die Show läuft weiter (bis 0.12.4 stürzte sie ab)
+import downbeat  # noqa: E402
+engine.start_beat("Testlied", "Test", {"bpm": 128, "energy": 0.9}, "smoke-1", 200)
+engine.AUDIO = engine.AUDIO
+downbeat.STATE.update(letzte=time.time(), bpm=128.0, lied=("Testlied", "Test"), schlaege=20, eins=[], beats=[])
+time.sleep(0.2)
+downbeat.STATE.update(letzte=time.time() + 1, bpm=None)
+time.sleep(0.2)
+assert engine.BEAT["stop"] is not None and engine.BEAT["b"] is not None
+# Fehler in der Show: neu gestartet statt stehen geblieben
+real = engine._show_loop
+engine._show_loop = lambda *a: (_ for _ in ()).throw(RuntimeError("Test"))
+engine.start_beat("Testlied", "Test", {"bpm": 128, "energy": 0.9}, "smoke-1", 200)
+engine._show_loop = real
+time.sleep(1.5)
+assert engine.BEAT["stop"] is not None and engine.BEAT["b"] is not None, "Show nach Fehler nicht neu gestartet"
+print("Show übersteht Beat This ohne Tempo und startet nach einem Fehler neu")
 engine.stop_all()
 time.sleep(0.2)
 assert laser.STATE["mode"] == 0 and not engine.SPOTS

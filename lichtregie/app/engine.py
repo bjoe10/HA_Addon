@@ -118,6 +118,19 @@ def update_live(live):
 
 
 def show_loop(prof, t0, stop):
+    """Wie _show_loop, aber ein Fehler darin beendet die Show nicht einfach (die Köpfe blieben sonst bis zum
+    nächsten Lied stehen): Fehler ins Log, nach 1 s startet die Show für dieses Lied neu."""
+    try:
+        _show_loop(prof, t0, stop)
+    except Exception:  # noqa: BLE001 – lieber neu starten als stehen bleiben
+        import traceback
+        traceback.print_exc()
+        if BEAT["stop"] is stop and not stop.is_set():
+            print("Show nach Fehler neu gestartet", flush=True)
+            threading.Timer(1.0, lambda: BEAT["stop"] is stop and restart_beat()).start()
+
+
+def _show_loop(prof, t0, stop):
     """Eine Show für ein Lied. Die Taktposition hängt an der Liedposition von AirPlay (ohne: an der Zeit
     seit dem Start); mit eingerastetem Audio zählt BeatCounter die Schläge selbst."""
     bpm = prof["bpm"]
@@ -188,11 +201,13 @@ def show_loop(prof, t0, stop):
             if st["letzte"] != seen_model and BEAT["start"] and st["lied"] == tuple(BEAT["start"][:2]):
                 seen_model = st["letzte"]                      # neues Ergebnis von Beat This für dieses Lied
                 ratio = st["bpm"] / bpm if st["bpm"] else 1.0
-                agree = prev_model is not None and abs(st["bpm"] / prev_model - 1.0) < 0.02
-                prev_model = st["bpm"]
+                # Beat This kann ohne Tempo antworten (zu wenige Schläge): dann nur die „1“ nutzen. Bis 0.12.4
+                # stürzte hier die Show ab (Weißes Licht, 01.12.2026), und die Köpfe blieben stehen
+                agree = bool(prev_model and st["bpm"]) and abs(st["bpm"] / prev_model - 1.0) < 0.02
+                prev_model = st["bpm"] or prev_model
                 # Beat This springt bei manchen Liedern zwischen ganzem und halbem Tempo (Streichholz: 136 ↔ 68, jedes
                 # Mal ein Neustart der Show nach ~30 s). Ein Sprung um den Faktor 2 gilt nur hin zum Tanzbereich
-                octave = abs(ratio - 2.0) < 0.08 or abs(ratio - 0.5) < 0.02
+                octave = bool(st["bpm"]) and (abs(ratio - 2.0) < 0.08 or abs(ratio - 0.5) < 0.02)
                 if octave and not (DANCE[0] <= st["bpm"] < DANCE[1]):
                     if agree and st["schlaege"] >= 16:
                         counter.events.append((t_a, f"Tempo {st['bpm']:.1f} BPM (halb/doppelt) nicht übernommen"))

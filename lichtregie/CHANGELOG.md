@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.5
+
+- **Show stürzte ab, Köpfe blieben stehen:** Antwortete Beat This ohne Tempo (zu wenige Schläge erkannt), brach
+  die Show-Schleife mit einem Fehler ab; die Köpfe standen bis zum nächsten Lied (Weißes Licht, 01.12.2026). Jetzt
+  wird dann nur die „1“ genutzt. Außerdem startet die Show nach jedem unerwarteten Fehler nach 1 s neu, statt
+  stehen zu bleiben (der Fehler steht im Log).
+- **Laser-Drehung hakte:** Der Drehwinkel hing direkt an der Schlagzählung; jede Korrektur (Beat This, Abgleich,
+  Phrasenwechsel) und jeder Wechsel des Drehtempos ließ die Drehung kurz stehen bleiben oder springen. Jetzt dreht
+  sie fortlaufend mit dem Tempo weiter, Sprünge der Zählung werden übergangen, aufrecht wird sanft angefahren.
+
 ## 0.12.4
 
 - **Spiegelkugel mit mehr Abwechslung:** Bisher ging der Kopf in jedem ruhigen Teil auf die Kugel. Jetzt wechseln

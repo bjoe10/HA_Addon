@@ -968,14 +968,25 @@ def laser_frame(prof, b, live=None, locked=False):
         color = lt["mix"]
     else:
         color = L_COLOR.get(_color(prof, st["farbe"] or st["scene"]["farbe"], b, 1), 0)
-    # Drehung (eigener Winkel, 0–125 = eine Runde)
-    turns = {"aufrecht": 0.0, "langsam": b / 8, "takt": b / 4, "schlag": b if locked else b / 2}
+    # Drehung (eigener Winkel, 0–125 = eine Runde). Fortlaufend gerechnet: Bis 0.12.5 hing der Winkel direkt an der
+    # Schlagzählung; jede Korrektur der Zählung (Beat This, Abgleich, Phrasenwechsel) und jeder Wechsel des
+    # Drehtempos ließ die Drehung kurz stehen bleiben oder springen (01.12.2026). Jetzt dreht sie mit dem
+    # Tempo weiter; Sprünge der Zählung werden übergangen, aufrecht wird sanft angefahren.
+    speed = {"aufrecht": 0.0, "langsam": 1 / 8, "takt": 1 / 4, "schlag": 1.0 if locked else 0.5, "wackeln": 0.0}
     if teil == "Aufbau" and st["sammeln"] > 0 and not countdown:   # Aufbau: dreht immer schneller
-        rot_mode, turns["aufbau"] = "aufbau", b * (0.125 + 0.4 * st["sammeln"]) * (1 + st["sammeln"])
-    if rot_mode == "wackeln":
-        rot = L_UP + 12 * math.sin(2 * math.pi * b / 2)
+        rot_mode, speed["aufbau"] = "aufbau", (0.125 + 0.4 * st["sammeln"]) * (1 + st["sammeln"])
+    rs = prof.setdefault("_laser_rot", {"b": b, "a": 0.0})
+    db = b - rs["b"]
+    db = db if 0.0 < db < 0.5 else 0.0             # zurück oder großer Sprung: Winkel halten, nicht springen
+    rs["b"] = b
+    if rot_mode in ("aufrecht", "wackeln"):        # zur nächsten aufrechten Lage drehen (höchstens ½ Runde je Schlag)
+        delta = (-rs["a"] + 0.5) % 1.0 - 0.5
+        rs["a"] += max(-0.5 * db, min(0.5 * db, delta))
     else:
-        rot = L_UP + turns[rot_mode] * L_TURN
+        rs["a"] = (rs["a"] + speed[rot_mode] * db) % 1.0
+    rot = L_UP + rs["a"] * L_TURN
+    if rot_mode == "wackeln":
+        rot += 12 * math.sin(2 * math.pi * b / 2)
     rotate = int(round(rot)) % L_TURN
     # Münz-Kippen über die Spiegel, ein Zyklus pro Takt
     cycle = int(((b / BAR) % 1.0) * L_TURN)
