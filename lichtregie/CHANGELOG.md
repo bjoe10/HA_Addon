@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.9
+
+- **Köpfe gleiten über Korrekturen:** Springt die Zählung (Takt-Anker von Beat This, Phrasenwechsel, Liedposition),
+  springen die Köpfe nicht mehr an die neue Stelle ihrer Bahn, sondern gleiten in etwa 0,5 s dorthin. Takt, Dimmer
+  und Blitze springen weiter sofort richtig. Große Sprünge (über 16 Schläge, Spulen) und Pausen springen direkt.
+- **Laser gleitet ebenso:** Bahnen (Acht, Kreis, Welle, Scanner), Münz-Kippen, Atmen der Größe, Pendel, Wischer,
+  Tunnel und Sternenstaub folgen der geglätteten Zählung; Formwechsel, Blinken, Stakkato, Ecken-Sprünge und Countdown
+  bleiben genau auf dem Schlag.
+
 ## 0.13.8
 
 - **Senden ohne Ruckler:** Der Bremser aus 0.13.4 (höchstens 25 Bilder/s) verwarf ein Show-Bild, das ein paar

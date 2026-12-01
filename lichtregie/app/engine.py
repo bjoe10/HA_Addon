@@ -1,6 +1,7 @@
 """Show-Motor: verbindet Titel und Position (AirPlay), Tempo (FreqBlog), Live-Audio und die Show-Regeln (show.py) und
 gibt 25 Bilder pro Sekunde an Köpfe, Laser und Lampen."""
 from collections import deque
+import math
 import threading
 import time
 
@@ -41,6 +42,8 @@ SYNC = {"pending": 0}                # Verschiebung der Schlagzählung von Hand 
 IDLE = {"on": False}                 # vom Party-Modus gesetzt: Party läuft (dann Ruhe-Animation, wenn keine Show)
 BLACKOUT_SEC = 0.6                   # Liedwechsel: so lange dunkel, damit Farb- und Goborad unsichtbar laufen
 # Die Show läuft nur mit Ton am Empfänger (wenn Audio an ist).
+GLIDE_MIN, GLIDE_MAX = 0.2, 16.0    # Sprung der Zählung (Schläge), über den die Bewegung gleitet
+GLIDE_SEC = 0.25                     # Zeitkonstante: nach ~0,5 s ist die Bewegung wieder auf der Zählung
 QUIET_PAUSE = 2.0                    # so lange kein Ton: Pause-Animation (Spots über dem TV)
 QUIET_STOP = 10.0                    # so lange kein Ton: Show aus, Warte-Animation; neu, sobald wieder Ton kommt
 
@@ -144,6 +147,7 @@ def _show_loop(prof, t0, stop):
     frame_times = deque(maxlen=600)
     seeks = LIVE["seeks"]
     last_sound = started
+    glide = {"b": None, "t": 0.0, "off": 0.0}       # Bewegung gleitet über Sprünge der Zählung
     pos_state = {"total": prof["beats_total"]}     # Liedlänge in Schlägen, solange die Position bekannt ist
     song_known = False
     lamps.LIVE_AT["fn"] = (lambda t, bpm_: AUDIO.live(t, bpm_)) if AUDIO is not None else None
@@ -272,7 +276,20 @@ def _show_loop(prof, t0, stop):
         if paused and last_b is not None:
             b = last_b
         last_b = b
-        b_move = b + SETTINGS["vorlauf"] * bpm / 60.0   # Bewegung vorziehen, damit sie auf dem Schlag ankommt
+        # Sprünge der Zählung (Takt-Anker, Phrasenwechsel, Liedposition) nicht als Sprung der Köpfe zeigen: Die Bewegung
+        # gleitet in ~0,5 s zur neuen Stelle, Takt und Dimmer springen sofort. Bis 0.13.8 rissen schon ±1 Schlag
+        # die Köpfe sichtbar herum (01.12.2026). Große Sprünge (Spulen) und Pausen springen weiter direkt
+        if glide["b"] is not None and not paused:
+            jump = b - (glide["b"] + (now - glide["t"]) * bpm / 60.0)
+            if GLIDE_MIN <= abs(jump) <= GLIDE_MAX:
+                glide["off"] -= jump
+            elif abs(jump) > GLIDE_MAX:
+                glide["off"] = 0.0
+            glide["off"] *= math.exp(-(now - glide["t"]) / GLIDE_SEC)
+        else:
+            glide["off"] = 0.0
+        glide.update(b=b, t=now)
+        b_move = b + glide["off"] + SETTINGS["vorlauf"] * bpm / 60.0   # Bewegung vorziehen, damit sie auf dem Schlag ankommt
         out, info = show.frame(prof, b, b_move, strobe_on=SETTINGS["strobe"], tempo=SETTINGS["tempo"],
                                strobe_amount=SETTINGS["strobe_menge"],
                                live=live, locked=locked, kugel=kugel())
@@ -308,7 +325,7 @@ def _show_loop(prof, t0, stop):
         elif paused:
             laser.off()
         elif SETTINGS["laser"] and not SETTINGS["takttest"]:
-            laser.apply_show(show.laser_frame(prof, b, live, locked))
+            laser.apply_show(show.laser_frame(prof, b, live, locked, glide=glide["off"]))
         heads.FRAME.set()                      # Bild fertig: der Sender schickt es sofort
         frames += 1
         if frame_times and now - frame_times[-1] > 0.3:   # Show hing: ins Log

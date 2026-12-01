@@ -964,10 +964,13 @@ def _test_state(prof, st, test, b):
     return st
 
 
-def laser_frame(prof, b, live=None, locked=False, test=None):
+def laser_frame(prof, b, live=None, locked=False, test=None, glide=0.0):
     """Laser-Werte für einen Zeitpunkt. Position als (x, y) von -1 bis 1; der Server bildet sie auf die
     Schutzgrenzen ab. Alle anderen Werte sind DMX-Werte in den gemessenen Bereichen.
-    test = {"teil", "prog", "scan"}: Laser-Test, Teil und Programm fest (sonst aus der Show)."""
+    test = {"teil", "prog", "scan"}: Laser-Test, Teil und Programm fest (sonst aus der Show).
+    glide: Versatz für fließende Bewegungen (Bahnen, Kippen, Atmen), damit Korrekturen der Zählung nicht springen;
+    alles auf dem Schlag (Formwechsel, Blinken, Sprünge) nutzt b."""
+    bm = b + glide
     st = look(prof, b, live)
     if test:
         st = _test_state(prof, st, test, b)
@@ -1049,12 +1052,12 @@ def laser_frame(prof, b, live=None, locked=False, test=None):
         rs["a"] = (rs["a"] + speed[rot_mode] * db) % 1.0
     rot = L_UP + rs["a"] * L_TURN
     if rot_mode == "wackeln":
-        rot += 12 * math.sin(2 * math.pi * b / 2)
+        rot += 12 * math.sin(2 * math.pi * bm / 2)
     rotate = int(round(rot)) % L_TURN
     if scan:
         rotate = (L_UP + L_SCAN_ROT[scan]) % L_TURN
     # Münz-Kippen über die Spiegel, ein Zyklus pro Takt
-    cycle = int(((b / BAR) % 1.0) * L_TURN)
+    cycle = int(((bm / BAR) % 1.0) * L_TURN)
     mirror_h = cycle if ls["flip"] == "h" else 0
     mirror_v = cycle if ls["flip"] == "v" else 0
     # Größe: Puls auf dem Schlag (groß), mit eingerastetem Takt kräftiger; sonst langsames Atmen
@@ -1064,7 +1067,7 @@ def laser_frame(prof, b, live=None, locked=False, test=None):
         depth = 1.0 if locked else 0.5
         size = base * (1.0 - depth * max(0.0, 1.0 - frac * 2.5))
     else:
-        size = base + 6 * math.sin(2 * math.pi * b / 8)
+        size = base + 6 * math.sin(2 * math.pi * bm / 8)
     if teil == "Aufbau" and st["sammeln"] > 0 and not countdown:   # zieht sich zusammen (62 = klein)
         size = base + (L_SIZE_MAX - base) * 0.8 * st["sammeln"]
     if st["faecher"] is not None or scan:          # Höhepunkt beginnt: Laser springt groß auf; Scanner: volle Länge
@@ -1072,14 +1075,14 @@ def laser_frame(prof, b, live=None, locked=False, test=None):
     size = int(max(0, min(L_SIZE_MAX, round(size))))
     # Position
     if pos_mode == "acht":
-        x, y = 0.8 * math.sin(2 * math.pi * b / 16), 0.6 * math.sin(4 * math.pi * b / 16)
+        x, y = 0.8 * math.sin(2 * math.pi * bm / 16), 0.6 * math.sin(4 * math.pi * bm / 16)
     elif pos_mode.startswith("scan_"):            # ein Durchgang je Schlag (wie Kopfnicken), ganze Breite/Höhe
-        tri = 1.0 - 4.0 * abs(((b / 2) % 1.0) - 0.5)
+        tri = 1.0 - 4.0 * abs(((bm / 2) % 1.0) - 0.5)
         x, y = (tri, 0.0) if pos_mode == "scan_h" else (0.0, tri)
     elif pos_mode == "kreis":
-        x, y = 0.6 * math.cos(2 * math.pi * b / 16), 0.5 * math.sin(2 * math.pi * b / 16)
+        x, y = 0.6 * math.cos(2 * math.pi * bm / 16), 0.5 * math.sin(2 * math.pi * bm / 16)
     elif pos_mode == "welle":
-        x, y = 0.0, 0.8 * math.sin(2 * math.pi * b / 16)
+        x, y = 0.0, 0.8 * math.sin(2 * math.pi * bm / 16)
     elif pos_mode == "sprung":
         x, y = [(-0.7, -0.5), (0.7, -0.5), (0.7, 0.5), (-0.7, 0.5)][int(b // BAR) % 4]
     else:
@@ -1087,7 +1090,7 @@ def laser_frame(prof, b, live=None, locked=False, test=None):
     dots = 0 if ls["dots"] == "normal" else (150 if teil != "Break" else 210)
     f = {"mode": L_MODE, "shape": shape, "rotate": rotate, "mirror_h": mirror_h, "mirror_v": mirror_v,
          "size": size, "color": color, "dots": dots, "pos": (x, y), "teil": teil, "scan": scan}
-    return _laser_fx(prof, st, b, f, locked, countdown, bool(scan))
+    return _laser_fx(prof, st, b, f, locked, countdown, bool(scan), bm)
 
 
 # --- Laser-Programme (Ideenkatalog 01.12.2026) -------------------------------------------------------
@@ -1143,10 +1146,11 @@ def _clamp(v, lo=-1.0, hi=1.0):
     return max(lo, min(hi, v))
 
 
-def _laser_fx(prof, st, b, f, locked, countdown, scan):
+def _laser_fx(prof, st, b, f, locked, countdown, scan, bm=None):
     """Programm auf das Grundbild anwenden, danach Übergänge (Kipp-Wechsel, Wischblende)."""
     teil = st["teil"]
     lt = prof["laser"]
+    bm = b if bm is None else bm                   # geglättet: für fließende Bewegungen
     fr, tb = b % 1.0, (b / BAR) % 1.0
     ph, in_ph = int(b // PHRASE), b % PHRASE
     beat = int(math.floor(b)) % 4
@@ -1234,17 +1238,17 @@ def _laser_fx(prof, st, b, f, locked, countdown, scan):
         f = dict(f, shape=shapes[beat], pos=(0.0, 0.0), size=12, color=_pick(lt, "mix", int(b // BAR)), **up)
     elif prog == "tunnel":                          # Nebel: Kegel reißt auf dem Schlag auf und zieht sich zu
         f = dict(f, shape=136 if ph % 2 else 8, pos=(0.0, 0.4), size=int(30 * min(1.0, fr * 2)), mirror_h=0,
-                 mirror_v=int(((b / (2 * BAR)) % 1.0) * L_TURN) % L_TURN)
+                 mirror_v=int(((bm / (2 * BAR)) % 1.0) * L_TURN) % L_TURN)
     elif prog == "wischer":                         # Nebel: langer Strich schwenkt hart im Takt (über Augenhöhe)
         f = dict(f, shape=21 if int(b // BAR) % 2 else 13, size=0, pos=(0.0, 0.6), mirror_h=0, mirror_v=0,
-                 rotate=int(L_UP + round(20 * _tri(b / 2))) % L_TURN)
+                 rotate=int(L_UP + round(20 * _tri(bm / 2))) % L_TURN)
     elif prog == "pendel":                          # Strich schwingt wie ein Uhrpendel und kippt mit
-        sw = math.sin(2 * math.pi * b / 8)
+        sw = math.sin(2 * math.pi * bm / 8)
         f = dict(f, shape=13, size=25, pos=(0.7 * sw, 0.6 - 0.25 * sw * sw), dots=210, mirror_h=0, mirror_v=0,
                  rotate=int(L_UP - round(12 * sw)) % L_TURN)
     elif prog == "sternenstaub":                    # große gepunktete Form dreht und kippt sehr langsam
         f = dict(f, shape=(128, 136, 102)[ph % 3], size=0, dots=110, pos=(0.0, 0.0),
-                 mirror_v=int(((b / 16) % 1.0) * L_TURN) % L_TURN, mirror_h=int(((b / 24) % 1.0) * L_TURN) % L_TURN)
+                 mirror_v=int(((bm / 16) % 1.0) * L_TURN) % L_TURN, mirror_h=int(((bm / 24) % 1.0) * L_TURN) % L_TURN)
     if prog not in ("standard", "wischblende"):
         f = _sync_rot(prof, f)
     elif not scan and not countdown and f["mirror_h"] == 0 and f["mirror_v"] == 0:
