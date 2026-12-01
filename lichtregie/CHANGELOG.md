@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.8
+
+- **Senden ohne Ruckler:** Der Bremser aus 0.13.4 (höchstens 25 Bilder/s) verwarf ein Show-Bild, das ein paar
+  Millisekunden zu früh kam; das nächste ging erst 40 ms später raus (gemessen: 23,8 Bilder/s, 12 Ruckler in 10 s,
+  Lücken bis 78 ms). Jetzt wird ein zu frühes Bild kurz zurückgehalten und dann gesendet. Ohne Show wird spätestens
+  nach 1,5 Bildern gesendet, damit zwischen zwei Show-Bildern keine zusätzliche Sendung entsteht.
+
 ## 0.13.7
 
 - **Kein falsches Raster mehr:** Mit falscher Liedposition (AirPlay nach Neustart im selben Lied) wurde eine

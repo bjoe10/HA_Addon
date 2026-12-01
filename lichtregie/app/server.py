@@ -76,14 +76,18 @@ def sender(stop):
     sent_at = 0.0             # letzte Sendung
     laser_off = 0             # nach dem Abschalten des Lasers in der Oberfläche noch so viele Bilder „aus“ senden
     while not stop.is_set():
-        heads.FRAME.wait(1.0 / FPS)
+        # Auf das nächste Bild warten; ohne Show (kein Bild) spätestens nach 1,5 Bildern trotzdem senden. Mit 1 Bild
+        # Wartezeit kam zwischen zwei Show-Bildern oft noch eine Sendung dazu (27 statt 25 Bilder/s)
+        heads.FRAME.wait(1.5 / FPS)
         heads.FRAME.clear()
         if not sending():
             laser_off = 0
             continue
-        # Höchstens FPS Bilder/s, auch wenn Show und Test zugleich Bilder liefern: gesendet wird das jeweils neueste
-        if time.monotonic() - sent_at < 1.0 / FPS - 0.003:
-            continue
+        # Höchstens FPS Bilder/s, auch wenn Show und Test zugleich Bilder liefern. Ein zu frühes Bild kurz zurückhalten,
+        # nicht verwerfen: In 0.13.4–0.13.7 fiel es weg, das nächste kam erst 40 ms später (12 Ruckler in 10 s)
+        wait = sent_at + 0.75 / FPS - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
         sent_at = time.monotonic()
         SENT.append(time.time())
         record.sent(SENT[-1])
