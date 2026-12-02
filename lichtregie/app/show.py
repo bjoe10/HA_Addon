@@ -1017,6 +1017,9 @@ def laser_frame(prof, b, live=None, locked=False, test=None, glide=0.0):
         scan = test.get("scan")
     elif scan and "scan_" + scan in L_OFF:         # im Laser-Test als „raus“ bewertet
         scan = None
+    # Scanner dreht sich manchmal zusätzlich (eine Runde in 2 Takten), fest je Phrase und Lied
+    spin = bool(scan) and (test.get("dreh", False) if test else
+                           "scan_dreh" not in L_OFF and random.Random(prof["seed"] * 53 + ph).random() < 0.4)
     if scan:
         shape = L_SCAN[scan]
         rot_mode, pos_mode = "fest", "scan_" + scan
@@ -1027,10 +1030,12 @@ def laser_frame(prof, b, live=None, locked=False, test=None, glide=0.0):
         shape = L_COUNTDOWN[min(2, max(0, 3 - math.ceil(left - 0.5)))]
         rot_mode, pos_mode = "aufrecht", "mitte"
     # Farbe aus dem Liedthema, Mischfarbe auf Höhepunkt und Drop
-    if teil in ("Höhepunkt", "Drop"):
-        color = _pick(lt, "mix", ph)               # Mischfarbe wechselt je Phrase
-    else:
-        color = L_COLOR.get(_color(prof, st["farbe"] or st["scene"]["farbe"], b, 1), 0)
+    # Farbe aus dem Liedthema. Höhepunkt und Drop: Grund- und Akzentfarbe im Wechsel je Takt (bis 0.14.0 zufällige
+    # Mischfarben, die nicht zum Thema passten); die Halbfarben der Köpfe hat der Laser nicht, dann im Wechsel
+    mode = st["farbe"] or st["scene"]["farbe"]
+    if teil in ("Höhepunkt", "Drop") or mode == "split":
+        mode = "wechsel_takt"
+    color = L_COLOR.get(_color(prof, mode, bm, 1), 0)
     # Drehung (eigener Winkel, 0–125 = eine Runde). Fortlaufend gerechnet: Bis 0.12.5 hing der Winkel direkt an der
     # Schlagzählung; jede Korrektur der Zählung (Beat This, Abgleich, Phrasenwechsel) und jeder Wechsel des
     # Drehtempos ließ die Drehung kurz stehen bleiben oder springen (01.12.2026). Jetzt dreht sie mit dem
@@ -1056,6 +1061,8 @@ def laser_frame(prof, b, live=None, locked=False, test=None, glide=0.0):
     rotate = int(round(rot)) % L_TURN
     if scan:
         rotate = (L_UP + L_SCAN_ROT[scan]) % L_TURN
+        if spin:
+            rotate = int(rotate + ((bm / (2 * BAR)) % 1.0) * L_TURN) % L_TURN
     # Münz-Kippen über die Spiegel, ein Zyklus pro Takt
     cycle = int(((bm / BAR) % 1.0) * L_TURN)
     mirror_h = cycle if ls["flip"] == "h" else 0

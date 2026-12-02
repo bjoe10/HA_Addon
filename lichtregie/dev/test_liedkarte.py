@@ -173,7 +173,14 @@ def test_show_uses_map():
     scan = [show.laser_frame(prof, b, None, True) for b in np.arange(224, 256, 0.25)]   # Drop, Phrase 7
     sc = [f for f in scan if f.get("scan")]
     assert sc and all(f["size"] == 0 and f["shape"] == show.L_SCAN[f["scan"]] for f in sc), sc[:2]
-    assert all(f["rotate"] == (show.L_UP + show.L_SCAN_ROT[f["scan"]]) % show.L_TURN for f in sc), sc[:2]
+    # ohne Drehung steht der Strich genau; mit Drehung (manche Phrasen) läuft er durch eine ganze Runde
+    still = [f for f in sc if f["rotate"] == (show.L_UP + show.L_SCAN_ROT[f["scan"]]) % show.L_TURN]
+    assert still, sc[:2]
+    spin = {f["rotate"] for f in sc} - {f["rotate"] for f in still}
+    assert not spin or len(spin) > 20, spin
+    # Farben aus dem Thema: Grund- und Akzentfarbe des Liedes (keine Mischfarben mehr im Höhepunkt)
+    theme = {show.L_COLOR[show.WHEEL[prof["base"]]], show.L_COLOR[show.WHEEL[prof["accent"]]]}
+    assert {f["color"] for f in scan if f["mode"]} <= theme, ({f["color"] for f in scan if f["mode"]}, theme)
     xs = [f["pos"][0] for f in sc if f["scan"] == "h"]
     ys = [f["pos"][1] for f in sc if f["scan"] == "v"]
     assert min(xs) < -0.9 and max(xs) > 0.9 and min(ys) < -0.9 and max(ys) > 0.9

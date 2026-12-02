@@ -155,6 +155,7 @@ def _show_loop(prof, t0, stop):
     lamps.LIVE_AT["fn"] = (lambda t, bpm_: AUDIO.live(t, bpm_)) if AUDIO is not None else None
     seen_model = downbeat.STATE["letzte"]
     prev_model = None                  # Tempo der vorigen Messung von Beat This (für die Bestätigung)
+    phase = {"bias": 0.0, "pending": None}   # Versatz der Live-Phase gegen Beat This (Schläge), unbestätigter Befund
     if AUDIO is not None:        # Ereignisse aus dem vorigen Lied nicht als Anker nehmen
         counter.seen_drop, counter.seen_change = AUDIO.drop_at, AUDIO.change_at
     # Gespeichertes Raster (raster.py): „1“ und Phrase von Anfang an; gemerkt wird regelmäßig, sobald sie feststehen
@@ -212,7 +213,7 @@ def _show_loop(prof, t0, stop):
             live = AUDIO.live(t_a, bpm)            # Pegel, Break, Drop
             frac = None
             if AUDIO.phase_ok(t_a):                # Schlagphase, sobald das Raster eingerastet ist
-                frac = AUDIO.phase(t_a)
+                frac = (AUDIO.phase(t_a) + phase["bias"]) % 1.0
                 locked = True
             b = counter.update(t_a, b, frac, AUDIO.drop_at, AUDIO.change_at, bpm)
             st = downbeat.STATE
@@ -255,11 +256,23 @@ def _show_loop(prof, t0, stop):
                 if locked and len(st["beats"]) >= 8 and not st.get("schwach"):
                     # Prüfung: Liegen die Schläge von Beat This auf den Schlägen der Live-Analyse? Die kann auf die
                     # Snare zwischen den Schlägen einrasten (halber Schlag daneben). Erst nur ins Log
-                    off = np.array([(AUDIO.phase(t) + 0.5) % 1.0 - 0.5 for t in st["beats"]])
+                    off = np.array([(AUDIO.phase(t) + phase["bias"] + 0.5) % 1.0 - 0.5 for t in st["beats"]])
                     med = float(np.median(off))
+                    pend = phase["pending"]
                     if abs(med) > 0.25 and np.mean(np.abs(off - med) < 0.15) > 0.6:
-                        print(f"Phase der Live-Analyse {med:+.2f} Schläge neben Beat This: {BEAT['start'][0]}",
-                              flush=True)
+                        # Zweimal hintereinander derselbe Versatz: Die Live-Analyse liegt auf dem Offbeat (Snare,
+                        # Hi-Hat). Für dieses Lied die Phase um den Versatz korrigieren (gesehen bei „sommer“ und
+                        # „mitternacht“: 0,36–0,45 Schläge, 02.12.2026)
+                        if pend is not None and abs(med - pend) < 0.15:
+                            phase["bias"] = (phase["bias"] - (med + pend) / 2 + 0.5) % 1.0 - 0.5
+                            phase["pending"] = None
+                            counter.events.append((t_a, f"Phase korrigiert ({-(med + pend) / 2:+.2f} Schläge)"))
+                            print(f"Phase der Live-Analyse um {-(med + pend) / 2:+.2f} Schläge korrigiert "
+                                  f"(Beat This): {BEAT['start'][0]}", flush=True)
+                        else:
+                            phase["pending"] = med
+                    else:
+                        phase["pending"] = None
             if counter.audio_off:              # Audio-Takt läuft nicht mit der Musik: nicht als eingerastet werten
                 locked = False
         else:

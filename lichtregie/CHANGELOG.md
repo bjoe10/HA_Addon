@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.1
+
+- **Phase auf dem Kick:** Liegt die Live-Analyse zweimal hintereinander deutlich neben den Schlägen von Beat This
+  (eingerastet auf Snare oder Hi-Hat, gesehen bei „sommer“ und „mitternacht“: 0,36–0,45 Schläge), wird ihre Phase
+  für das Lied um den Versatz korrigiert. Dimmer-Pulse, Blitze und Sprünge sitzen dann wieder auf dem Schlag
+  (Hinweis im Log und in den Ereignissen).
+- **Laserfarben nach dem Thema:** In Höhepunkt und Drop wechselt der Laser je Takt zwischen Grund- und
+  Akzentfarbe des Liedes statt zufälliger Mischfarben; Halbfarben der Köpfe (hat der Laser nicht) werden zum
+  Wechsel. Nur das Symbol-Stakkato behält bunte Mischfarben.
+- **Scanner dreht sich:** In manchen Phrasen (fest je Lied) dreht sich der Strich beim Fahren zusätzlich einmal
+  in 2 Takten. Im Laser-Test als eigener Eintrag „Scanner mit Drehung“ (mit „raus“ abschaltbar).
+
 ## 0.14.0
 
 - **„1“ springt nicht mehr hin und her:** Die Lage der „1“ wurde durch Rückwärtszählen der Modell-Schläge vom

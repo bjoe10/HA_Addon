@@ -17,8 +17,9 @@ TESTS = [
      "Form aus dem Liedthema, Drehung und Bahn je Szene, Kipp-Wechsel zur halben Phrase"),
     ("standard_hoch", "Grundbild Höhepunkt", "Höhepunkt", "standard", None,
      "Form wechselt je Takt, springt in die Ecken, Münz-Kippen"),
-    ("scan_h", "Scanner seitwärts", "Szene", "standard", "h", "senkrechter Strich fährt einmal je Takt hin und zurück"),
-    ("scan_v", "Scanner hoch/runter", "Szene", "standard", "v", "waagerechter Strich fährt einmal je Takt hoch und runter"),
+    ("scan_h", "Scanner seitwärts", "Szene", "standard", "h", "senkrechter Strich fährt je Schlag einmal über die ganze Breite"),
+    ("scan_v", "Scanner hoch/runter", "Szene", "standard", "v", "waagerechter Strich fährt je Schlag einmal über die ganze Höhe"),
+    ("scan_dreh", "Scanner mit Drehung", "Szene", "standard", "h", "Strich fährt hin und her und dreht sich dabei"),
     ("wischblende", "Wischblende", "Szene", "wischblende", None, "letzter Schlag der Phrase: Strich wischt über die Wand"),
     ("sonnenaufgang", "Sonnenaufgang", "Intro", "sonnenaufgang", None, "Halbkreis steigt über 8 Takte zur Mitte"),
     ("herzschlag", "Herzschlag", "Intro", "herzschlag", None, "kleiner Kreis blitzt auf der „1“ groß auf"),
@@ -113,7 +114,7 @@ def frame(now):
         b = (now - STATE["t0"]) * bpm / 60.0
         STATE["b"] = b
         t = BY_KEY[STATE["key"]]
-        test = {"teil": t[2], "prog": t[3], "scan": t[4]}
+        test = {"teil": t[2], "prog": t[3], "scan": t[4], "dreh": t[0] == "scan_dreh"}
         return show.laser_frame(_PROF["p"], b, None, True, test=test)
 
 
